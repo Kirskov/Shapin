@@ -23,6 +23,7 @@ const (
 	skipGit         = ".git"
 	skipVendor      = "vendor"
 	skipDist        = "dist"
+	skipTerraform   = ".terraform" // downloaded modules and providers
 )
 
 // Run is the main entrypoint: scans the project at cfg.Path and pins all refs.
@@ -42,6 +43,7 @@ func Run(cfg Config) error {
 		providers.NewWoodpeckerResolver(),
 		providers.NewDockerfileResolver(),
 		providers.NewComposeResolver(),
+		providers.NewTerraformResolver(cfg.GitHubToken, cfg.GitLabHost, cfg.GitLabToken, cfg.ForgejoHost, cfg.ForgejoToken),
 	}
 
 	files, err := findWorkflowFiles(cfg.Path, providerList, cfg.Exclude)
@@ -199,7 +201,7 @@ func findWorkflowFiles(root string, providers []contract.Provider, exclude []str
 		}
 		if d.IsDir() {
 			name := d.Name()
-			if name == skipNodeModules || name == skipGit || name == skipVendor || name == skipDist {
+			if name == skipNodeModules || name == skipGit || name == skipVendor || name == skipDist || name == skipTerraform {
 				return filepath.SkipDir
 			}
 			return nil
