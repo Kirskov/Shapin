@@ -242,7 +242,9 @@ func (d *dockerResolver) manifestDigest(method, manifestURL, token string) (stri
 	// standard Www-Authenticate Bearer challenge once and retry anonymously.
 	if resp.StatusCode == http.StatusUnauthorized {
 		challenge := resp.Header.Get("Www-Authenticate")
-		resp.Body.Close()
+		if err := resp.Body.Close(); err != nil {
+			return "", fmt.Errorf("closing response body: %w", err)
+		}
 		token, err = d.fetchChallengeToken(challenge)
 		if err != nil {
 			return "", fmt.Errorf("auth: %w", err)
