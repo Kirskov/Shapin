@@ -1,5 +1,5 @@
-# golang:1.26.2-alpine3.23
-FROM golang@sha256:f85330846cde1e57ca9ec309382da3b8e6ae3ab943d2739500e08c86393a21b1 AS builder
+# golang:1.27.4-alpine3.23
+FROM golang@sha256:f70850ef6ce341e8b6427f677049145d63c0b7ce002d4d7e3d464828b1b96dcd AS builder
 
 WORKDIR /src
 COPY go.mod go.sum ./

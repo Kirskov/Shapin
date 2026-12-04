@@ -27,14 +27,17 @@ type ConfigFile struct {
 
 // LoadConfigFile reads a .shapin.json file from the given path.
 // If path is empty it looks for .shapin.json in the current directory.
+// An explicitly requested config file that does not exist is an error; only
+// the implicit default may be absent.
 func LoadConfigFile(path string) (*ConfigFile, error) {
-	if path == "" {
+	explicit := path != ""
+	if !explicit {
 		path = defaultConfigFile
 	}
 
 	data, err := os.ReadFile(path) // #nosec G304 — path is user-supplied --config flag, intentional
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil // no config file is fine
+	if errors.Is(err, os.ErrNotExist) && !explicit {
+		return nil, nil // no default config file is fine
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading config file %s: %w", path, err)

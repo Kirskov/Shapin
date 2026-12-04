@@ -108,6 +108,9 @@ func collectChanges(path, original, updated string) FileChange {
 
 // renderJSON writes all changes as a JSON array.
 func renderJSON(out io.Writer, changes []FileChange) error {
+	if changes == nil {
+		changes = []FileChange{} // encode as [] rather than null
+	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
 	return enc.Encode(changes)
@@ -166,7 +169,7 @@ func renderSARIF(out io.Writer, changes []FileChange, version string) error {
 		Runs    []run  `json:"runs"`
 	}
 
-	var results []result
+	results := []result{} // SARIF requires an array, never null
 	for _, fc := range changes {
 		for _, h := range fc.Changes {
 			loc := location{PhysicalLocation: physicalLocation{

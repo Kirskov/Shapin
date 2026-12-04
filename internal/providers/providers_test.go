@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -294,14 +295,14 @@ func TestLookupStem(t *testing.T) {
 		want string // "" means no match expected
 	}{
 		{"NODE", "node"},
-		{"NODE_IMAGE", "node"},    // intermediate segment stripped
-		{"NODE_RUNNER", "node"},   // any unknown suffix stripped
+		{"NODE_IMAGE", "node"},  // intermediate segment stripped
+		{"NODE_RUNNER", "node"}, // any unknown suffix stripped
 		{"TF", imageTerraform},
 		{"TF_IMAGE", imageTerraform},
 		{"TRIVY", imageTrivy},
 		{"TRIVY_IMAGE", imageTrivy},
-		{"FAKESTEM", ""},           // unknown stem, no match
-		{"FAKESTEM_IMAGE", ""},     // unknown even after stripping
+		{"FAKESTEM", ""},       // unknown stem, no match
+		{"FAKESTEM_IMAGE", ""}, // unknown even after stripping
 		{"FAKESTEM_IMAGE_DIGEST", ""},
 	}
 	for _, c := range cases {
@@ -583,8 +584,8 @@ include:
 func TestGitLabPinsSpecInputsDefaultVersion(t *testing.T) {
 	// spec: inputs: with nested {default: version, description: ...} must be pinned.
 	digests := map[string]string{
-		"amazon/aws-cli":       "sha256:awscli001",
-		"hashicorp/terraform":  "sha256:tf000099",
+		"amazon/aws-cli":      "sha256:awscli001",
+		"hashicorp/terraform": "sha256:tf000099",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
@@ -698,9 +699,9 @@ func TestGitLabRealWorldComponentInputs(t *testing.T) {
 	// Each image gets a distinct digest so we can assert each one was resolved.
 	digests := map[string]string{
 		imageTerraform: "sha256:tf000001",
-		imageTrivy:       "sha256:trivy001",
-		"node":                "sha256:node0001",
-		"alpine":              "sha256:alpine01",
+		imageTrivy:     "sha256:trivy001",
+		"node":         "sha256:node0001",
+		"alpine":       "sha256:alpine01",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
@@ -787,7 +788,7 @@ include:
 // ── CircleCI ──────────────────────────────────────────────────────────────────
 
 func TestIsCircleCI(t *testing.T) {
-	p := NewCircleCIResolver("")
+	p := NewCircleCIResolver()
 	cases := []struct {
 		path string
 		want bool
@@ -816,7 +817,7 @@ func TestCircleCIPinsImages(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p := NewCircleCIResolver("")
+	p := NewCircleCIResolver()
 	p.setClient(&http.Client{Transport: rewriteHost(srv.URL)})
 
 	content := "      image: myregistry.example.com/myimage:1.0.0\n"
@@ -833,7 +834,7 @@ func TestCircleCIPinsImages(t *testing.T) {
 }
 
 func TestCircleCISkipsWhenPinImagesFalse(t *testing.T) {
-	p := NewCircleCIResolver("")
+	p := NewCircleCIResolver()
 	content := "      image: myregistry.example.com/myimage:1.0.0\n"
 	got, _, err := p.Resolve(content, false, false)
 	if err != nil {
@@ -872,14 +873,26 @@ func newFakeForgejoServer(tagSHAs map[string]string) *httptest.Server {
 		if strings.Contains(r.URL.Path, gitRefsTagsPath) {
 			parts := strings.Split(r.URL.Path, gitRefsTagsPath)
 			tag := parts[1]
-			sha, ok := tagSHAs[tag]
-			if !ok {
+			// Mimic Gitea/Forgejo: return every ref whose name starts with
+			// the requested one, longest first, so callers must pick the
+			// exact match rather than refs[0].
+			var refs []map[string]any
+			for name, sha := range tagSHAs {
+				if strings.HasPrefix(name, tag) {
+					refs = append(refs, map[string]any{
+						"ref":    "refs/tags/" + name,
+						"object": map[string]string{"sha": sha, "type": "commit"},
+					})
+				}
+			}
+			if len(refs) == 0 {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
-			json.NewEncoder(w).Encode([]map[string]any{
-				{"object": map[string]string{"sha": sha}},
+			sort.Slice(refs, func(i, j int) bool {
+				return len(refs[i]["ref"].(string)) > len(refs[j]["ref"].(string))
 			})
+			json.NewEncoder(w).Encode(refs)
 			return
 		}
 		// GET /api/v1/repos/owner/repo/commits/ref (branch fallback)
@@ -913,6 +926,37 @@ func TestForgejoResolverPinsActions(t *testing.T) {
 	}
 	if !strings.Contains(got, "# v1") {
 		t.Errorf(wantTagAsComment, got)
+	}
+}
+
+func TestForgejoResolverPicksExactTag(t *testing.T) {
+	otherSHA := strings.Repeat("b", 40)
+	srv := newFakeForgejoServer(map[string]string{"v1": testFakeSHA, "v1.2.3": otherSHA})
+	defer srv.Close()
+
+	r := NewForgejoResolver(srv.URL, "")
+	got, _, err := r.Resolve("      - uses: actions/checkout@v1\n", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, testFakeSHA) || strings.Contains(got, otherSHA) {
+		t.Errorf("expected exact tag v1 SHA, got:\n%s", got)
+	}
+}
+
+func TestForgejoTokenNotSentToFallbackHost(t *testing.T) {
+	r := NewForgejoResolver("https://git.example.com/", "secret")
+	if r.host != "https://git.example.com" {
+		t.Errorf("host not normalised: %q", r.host)
+	}
+	req, _ := http.NewRequest("GET", forgejoActionsHost+"/api/v1/x", nil)
+	r.authorize(req, forgejoActionsHost)
+	if req.Header.Get("Authorization") != "" {
+		t.Error("token must not be sent to the code.forgejo.org fallback")
+	}
+	r.authorize(req, r.host)
+	if req.Header.Get("Authorization") == "" {
+		t.Error("token should be sent to the configured host")
 	}
 }
 
@@ -1398,7 +1442,7 @@ func TestGitLabServicesBlockDoesNotLeakIntoNextKey(t *testing.T) {
 // ── dockerResolver ───────────────────────────────────────────────────────────
 
 func TestDockerResolverSkipsLatest(t *testing.T) {
-	d := newDockerResolver("")
+	d := newDockerResolver()
 	content := "image: nginx:latest\n"
 	got := d.resolveImages(content, &[]string{})
 	if got != content {
@@ -1407,7 +1451,7 @@ func TestDockerResolverSkipsLatest(t *testing.T) {
 }
 
 func TestDockerResolverSkipsDigest(t *testing.T) {
-	d := newDockerResolver("")
+	d := newDockerResolver()
 	content := "image: nginx@sha256:abc123\n"
 	got := d.resolveImages(content, &[]string{})
 	if got != content {

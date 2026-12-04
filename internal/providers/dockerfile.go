@@ -17,7 +17,7 @@ type dockerfileResolver struct {
 
 // NewDockerfileResolver returns a provider that pins FROM lines in Dockerfiles.
 func NewDockerfileResolver() *dockerfileResolver {
-	return &dockerfileResolver{docker: newDockerResolver("")}
+	return &dockerfileResolver{docker: newDockerResolver()}
 }
 
 func (r *dockerfileResolver) Name() string { return "Dockerfile" }
@@ -45,7 +45,7 @@ func (r *dockerfileResolver) warnIfDrifted(content string, warns *[]string) {
 	// generic driftChecker convention — so we handle it inline.
 	for _, parts := range dockerfileFromPinned.FindAllStringSubmatch(content, -1) {
 		image, tag, pinnedSHA := parts[1], parts[2], parts[3]
-		currentSHA, err := r.docker.fetchDigest(image, tag)
+		currentSHA, err := r.docker.cachedDigest(image, tag)
 		if err != nil {
 			continue
 		}
@@ -76,7 +76,11 @@ func (r *dockerfileResolver) pinFrom(content string, warns *[]string) string {
 		// trailing is either " " (before AS alias) or "\n" (end of line).
 		// Preserve it exactly so the remainder of the line (e.g. "AS builder") stays intact.
 		// The image:tag comment goes on the line above to keep the FROM line valid.
-		return fmt.Sprintf("# %s:%s\n%s%s@%s%s", image, tag, prefix, image, digest, trailing)
+		eol := "\n"
+		if strings.HasSuffix(trailing, "\r\n") {
+			eol = "\r\n" // keep CRLF files consistent
+		}
+		return fmt.Sprintf("# %s:%s%s%s%s@%s%s", image, tag, eol, prefix, image, digest, trailing)
 	})
 }
 

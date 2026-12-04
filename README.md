@@ -1,6 +1,6 @@
 # Shapin
 
-[![Go 1.26.2](https://img.shields.io/badge/Go-1.26.2-00ADD8?logo=go)](https://go.dev/doc/go1.26)
+[![Go 1.27.4](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go)](https://go.dev/doc/go1.27)
 [![Go Reference](https://pkg.go.dev/badge/github.com/Kirskov/Shapin.svg)](https://pkg.go.dev/github.com/Kirskov/Shapin)
 [![Go Report Card](https://goreportcard.com/badge/github.com/Kirskov/Shapin)](https://goreportcard.com/report/github.com/Kirskov/Shapin)
 [![OpenSSF Baseline](https://www.bestpractices.dev/projects/12470/baseline)](https://www.bestpractices.dev/projects/12470)
@@ -22,7 +22,7 @@ shapin --path ./myproject
 shapin --path ./myproject --dry-run=false
 ```
 
-For GitHub Actions, a token is required:
+For GitHub Actions, a token is strongly recommended (anonymous GitHub API access is limited to 60 requests/hour):
 
 ```sh
 shapin --path ./myproject --github-token ghp_xxx --dry-run=false
@@ -344,7 +344,7 @@ All flags can be set in a `.shapin.json` file at the root of your project. CLI f
 
 ### GitHub Actions
 
-Pins `uses: owner/repo@tag` refs to their commit SHA. Requires `--github-token` to call the GitHub API.
+Pins `uses: owner/repo@tag` refs to their commit SHA. Works anonymously, but `--github-token` is strongly recommended: anonymous GitHub API access is limited to 60 requests/hour per IP.
 
 ```yaml
 - uses: actions/checkout@v4
@@ -621,12 +621,14 @@ Pins `image:` tags in `docker-compose.yml`, `docker-compose.yaml`, `docker-compo
 
 | Operation | Token needed? |
 |---|---|
-| Pinning Docker images | No — uses the public registry API |
-| Pinning GitHub Actions `uses:` | Yes — `--github-token` |
+| Pinning Docker images | No — anonymous registry access only (private images are not supported) |
+| Pinning GitHub Actions `uses:` | Recommended — `--github-token` (anonymous limit: 60 requests/hour) |
 | Pinning GitLab components (public) | No — uses the public GitLab API |
 | Pinning GitLab components (private) | Yes — `--gitlab-token` |
-| Pinning Forgejo actions | No for public, `--forgejo-token` for private |
-| Scanning already-pinned files | No — skipped immediately |
+| Pinning Forgejo actions | No for public, `--forgejo-token` for private (sent to `--forgejo-host` only) |
+| Scanning already-pinned files | Same as pinning — already-pinned refs are re-resolved once per run for drift detection |
+
+Prefer passing tokens through the `GITHUB_TOKEN` / `GITLAB_TOKEN` / `FORGEJO_TOKEN` environment variables (or CI secrets) rather than storing them in a committed `.shapin.json`.
 
 ## Rate limiting
 

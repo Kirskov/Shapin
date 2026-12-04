@@ -2,8 +2,10 @@ package providers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -32,16 +34,16 @@ var dockerServiceRegex = mustCompile(patternGLService)
 // dockerPinnedRegex matches already-pinned `image: name@sha256:digest # tag`.
 var dockerPinnedRegex = mustCompile(patternDockerPinned)
 
+// dockerResolver resolves image tags to digests using anonymous registry
+// access only: no user credential is ever sent to a registry.
 type dockerResolver struct {
 	client *http.Client
-	token  string // optional registry token (e.g. GitLab)
 	cache  syncCache
 }
 
-func newDockerResolver(registryToken string) *dockerResolver {
+func newDockerResolver() *dockerResolver {
 	return &dockerResolver{
 		client: newHTTPClient(),
-		token:  registryToken,
 		cache:  newSyncCache(),
 	}
 }
@@ -61,21 +63,30 @@ func (d *dockerResolver) resolveImageNames(content string, warns *[]string) stri
 
 // resolveServices pins bare list items in GitLab CI services: blocks,
 // e.g. `  - postgres:15` → `  - postgres@sha256:... # 15`.
-// It only processes lines that appear after a `services:` key and stops at
-// the next top-level key (no leading spaces).
+// It only processes lines nested under a `services:` key; the block ends at
+// the next key whose indentation is not deeper than `services:` itself.
 func (d *dockerResolver) resolveServices(content string, warns *[]string) string {
 	lines := strings.Split(content, "\n")
 	inServices := false
+	servicesIndent := 0
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
-		// Detect `services:` key at any indent level.
-		if strings.HasSuffix(strings.TrimRight(trimmed, " \t"), "services:") || trimmed == "services:" {
-			inServices = true
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		// A non-empty, non-comment line with no leading space ends the services block.
-		if inServices && len(line) > 0 && line[0] != ' ' && line[0] != '\t' && line[0] != '#' && !strings.HasPrefix(trimmed, "-") {
-			inServices = false
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		if isServicesKey(trimmed) {
+			inServices = true
+			servicesIndent = indent
+			continue
+		}
+		if inServices {
+			// A sequence may sit at the same indent as its key (`services:\n- x`),
+			// anything else at or above the key's indent closes the block.
+			isItem := strings.HasPrefix(trimmed, "-")
+			if indent < servicesIndent || (indent == servicesIndent && !isItem) {
+				inServices = false
+			}
 		}
 		if !inServices {
 			continue
@@ -95,15 +106,46 @@ func (d *dockerResolver) resolveServices(content string, warns *[]string) string
 	return strings.Join(lines, "\n")
 }
 
+// isServicesKey reports whether a trimmed line is a `services:` mapping key
+// (optionally written as a list item, e.g. `- services:`).
+func isServicesKey(trimmed string) bool {
+	trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, "-"))
+	if i := strings.Index(trimmed, " #"); i >= 0 {
+		trimmed = strings.TrimSpace(trimmed[:i])
+	}
+	return trimmed == "services:"
+}
+
 // pinImageRefs pins all image references matched by re in content.
+//
+// A match immediately followed by '@', ':' or '/' is only a fragment of a
+// longer reference — e.g. `localhost:5000/app:1.0` (registry with port) or
+// `node:20@sha256:...` (already pinned) — and is left untouched rather than
+// being rewritten into a broken reference.
 func (d *dockerResolver) pinImageRefs(re *regexp.Regexp, content string, warns *[]string) string {
-	return re.ReplaceAllStringFunc(content, func(match string) string {
-		parts := re.FindStringSubmatch(match)
-		if len(parts) < 6 {
-			return match
+	var b strings.Builder
+	last := 0
+	for _, loc := range re.FindAllStringSubmatchIndex(content, -1) {
+		start, end := loc[0], loc[1]
+		if end < len(content) && strings.IndexByte("@:/", content[end]) >= 0 {
+			continue
 		}
-		return d.pinImageParts(match, parts, warns)
-	})
+		parts := make([]string, len(loc)/2)
+		for i := range parts {
+			if loc[2*i] >= 0 {
+				parts[i] = content[loc[2*i]:loc[2*i+1]]
+			}
+		}
+		b.WriteString(content[last:start])
+		if len(parts) < 6 {
+			b.WriteString(parts[0])
+		} else {
+			b.WriteString(d.pinImageParts(parts[0], parts, warns))
+		}
+		last = end
+	}
+	b.WriteString(content[last:])
+	return b.String()
 }
 
 // warnIfDrifted checks already-pinned image digests and warns if the tag now
@@ -112,7 +154,7 @@ func (d *dockerResolver) warnIfDrifted(content string, warns *[]string) {
 	(&driftChecker{
 		pinnedRegex: dockerPinnedRegex,
 		kind:        "image",
-		resolve:     d.fetchDigest,
+		resolve:     d.cachedDigest,
 	}).checkAll(content, warns)
 }
 
@@ -160,6 +202,13 @@ func (d *dockerResolver) pinImageParts(match string, parts []string, warns *[]st
 	return fmt.Sprintf("%s%s@%s%s # %s:%s", prefix, outputImage, digest, suffix, strippedImage, tag)
 }
 
+// cachedDigest is fetchDigest deduplicated through the resolver's cache.
+func (d *dockerResolver) cachedDigest(image, tag string) (string, error) {
+	return d.cache.getOrSet(image+":"+tag, func() (string, error) {
+		return d.fetchDigest(image, tag)
+	})
+}
+
 // fetchDigest fetches the docker content digest for image:tag.
 func (d *dockerResolver) fetchDigest(image, tag string) (string, error) {
 	registryHost, repoPath := splitRegistryAndRepo(image)
@@ -171,34 +220,127 @@ func (d *dockerResolver) fetchDigest(image, tag string) (string, error) {
 	}
 
 	manifestURL := fmt.Sprintf("https://%s/v2/%s/manifests/%s", registryHost, repoPath, tag)
-	req, err := http.NewRequest("GET", manifestURL, nil)
-	if err != nil {
-		return "", err
+	digest, err := d.manifestDigest(http.MethodHead, manifestURL, token)
+	if err != nil && errors.Is(err, errNoDigest) {
+		// A few registries omit the digest header on HEAD — retry with GET.
+		digest, err = d.manifestDigest(http.MethodGet, manifestURL, token)
 	}
-	// Request the most specific manifest type to get a stable digest
-	req.Header.Set("Accept", "application/vnd.docker.distribution.manifest.v2+json")
-	req.Header.Add("Accept", "application/vnd.oci.image.manifest.v1+json")
-	if token != "" {
-		req.Header.Set("Authorization", bearerPrefix+token)
-	} else if d.token != "" {
-		req.Header.Set("Authorization", bearerPrefix+d.token)
-	}
+	return digest, err
+}
 
-	resp, err := doWithRetry(d.client, req)
+// errNoDigest is returned when a registry answers without a usable digest header.
+var errNoDigest = errors.New("no " + dockerContentDigest + " header in response")
+
+// manifestDigest requests the manifest with the given method and returns the
+// Docker-Content-Digest header.
+func (d *dockerResolver) manifestDigest(method, manifestURL, token string) (string, error) {
+	resp, err := d.getManifest(method, manifestURL, token)
 	if err != nil {
 		return "", err
+	}
+	// The pre-guessed token endpoint may not exist for this registry: follow the
+	// standard Www-Authenticate Bearer challenge once and retry anonymously.
+	if resp.StatusCode == http.StatusUnauthorized {
+		challenge := resp.Header.Get("Www-Authenticate")
+		resp.Body.Close()
+		token, err = d.fetchChallengeToken(challenge)
+		if err != nil {
+			return "", fmt.Errorf("auth: %w", err)
+		}
+		if resp, err = d.getManifest(method, manifestURL, token); err != nil {
+			return "", err
+		}
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusMethodNotAllowed {
+		return "", errNoDigest
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
 	digest := resp.Header.Get(dockerContentDigest)
-	if digest == "" {
-		return "", fmt.Errorf("no %s header in response", dockerContentDigest)
+	if !strings.HasPrefix(digest, "sha256:") {
+		return "", errNoDigest
 	}
 	return digest, nil
+}
+
+// manifestAccept lists the manifest media types we accept. Index / manifest
+// list types come first so that multi-arch images are pinned to their index
+// digest (valid on every platform) rather than to a single-arch manifest.
+var manifestAccept = []string{
+	"application/vnd.oci.image.index.v1+json",
+	"application/vnd.docker.distribution.manifest.list.v2+json",
+	"application/vnd.docker.distribution.manifest.v2+json",
+	"application/vnd.oci.image.manifest.v1+json",
+}
+
+// getManifest issues a manifest request. HEAD is preferred: the digest is in
+// the Docker-Content-Digest header and HEAD requests do not count against
+// Docker Hub pull rate limits.
+func (d *dockerResolver) getManifest(method, manifestURL, token string) (*http.Response, error) {
+	req, err := http.NewRequest(method, manifestURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range manifestAccept {
+		req.Header.Add("Accept", a)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", bearerPrefix+token)
+	}
+	return doWithRetry(d.client, req)
+}
+
+// fetchChallengeToken obtains an anonymous token from the realm advertised in
+// a `Www-Authenticate: Bearer realm="...",service="...",scope="..."` header.
+func (d *dockerResolver) fetchChallengeToken(challenge string) (string, error) {
+	params, ok := parseBearerChallenge(challenge)
+	if !ok || params["realm"] == "" {
+		return "", fmt.Errorf("registry requires authentication")
+	}
+	u, err := url.Parse(params["realm"])
+	if err != nil {
+		return "", fmt.Errorf("invalid auth realm: %w", err)
+	}
+	q := u.Query()
+	for _, k := range []string{"service", "scope"} {
+		if v := params[k]; v != "" {
+			q.Set(k, v)
+		}
+	}
+	u.RawQuery = q.Encode()
+	return d.requestToken(u.String())
+}
+
+// parseBearerChallenge parses the parameters of a Bearer Www-Authenticate header.
+func parseBearerChallenge(h string) (map[string]string, bool) {
+	scheme, rest, found := strings.Cut(strings.TrimSpace(h), " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") {
+		return nil, false
+	}
+	params := make(map[string]string)
+	for rest != "" {
+		rest = strings.TrimLeft(rest, " ,")
+		key, after, ok := strings.Cut(rest, "=")
+		if !ok {
+			break
+		}
+		var val string
+		if strings.HasPrefix(after, `"`) {
+			end := strings.Index(after[1:], `"`)
+			if end < 0 {
+				return nil, false
+			}
+			val, rest = after[1:end+1], after[end+2:]
+		} else {
+			val, rest, _ = strings.Cut(after, ",")
+		}
+		params[strings.ToLower(strings.TrimSpace(key))] = val
+	}
+	return params, true
 }
 
 // fetchAuthToken gets an anonymous Bearer token from the registry's auth service.
@@ -215,6 +357,11 @@ func (d *dockerResolver) fetchAuthToken(registryHost, repoPath string) (string, 
 		authURL = fmt.Sprintf(genericAuthURL, registryHost, repoPath, registryHost)
 	}
 
+	return d.requestToken(authURL)
+}
+
+// requestToken performs an anonymous GET on a registry token endpoint.
+func (d *dockerResolver) requestToken(authURL string) (string, error) {
 	authReq, err := http.NewRequest("GET", authURL, nil)
 	if err != nil {
 		return "", err
@@ -225,8 +372,8 @@ func (d *dockerResolver) fetchAuthToken(registryHost, repoPath string) (string, 
 	}
 	defer resp.Body.Close()
 
-	// Some registries return 401 with Www-Authenticate instead — skip token fetch
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound {
+	// Some registries have no token endpoint at this URL — proceed without one.
+	if resp.StatusCode != http.StatusOK {
 		return "", nil
 	}
 

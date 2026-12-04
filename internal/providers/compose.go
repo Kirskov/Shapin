@@ -22,6 +22,6 @@ func NewComposeResolver() *imageOnlyResolver {
 			return matchesAny(base, composeConfigs) ||
 				(strings.HasPrefix(base, "docker-compose.") && isYAML(base))
 		},
-		docker: newDockerResolver(""),
+		docker: newDockerResolver(),
 	}
 }
