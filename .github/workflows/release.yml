@@ -93,7 +93,11 @@ jobs:
       actions: read
       id-token: write
       contents: write
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@f7dd8c54c2067bafc12ca7a55595d5ee9b75204a # v2.1.0
+    # Must be referenced by its full semver tag, NOT by commit SHA: the
+    # generator uses the tag to fetch and verify its own builder binary and
+    # fails (exit 27) otherwise. Scorecard's Pinned-Dependencies check
+    # explicitly exempts slsa-github-generator for this reason.
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
     with:
       base64-subjects: ${{ needs.build.outputs.hashes }}
       upload-assets: false
