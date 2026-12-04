@@ -13,7 +13,7 @@ Pin floating tags in CI workflow files to immutable SHAs, making your pipelines 
 
 ```sh
 # Install
-curl -fsSL https://raw.githubusercontent.com/Kirskov/Shapin/df97d9b9fd31e5e9ac80b2257d3eae7d7628509d/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Kirskov/Shapin/e8a95171f967cd9ece1a8e10135c42e90daa6fba/install.sh | sh
 
 # Preview what would be pinned (dry run, no files written)
 shapin --path ./myproject
@@ -71,7 +71,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
 | Forgejo Action | `uses: actions/checkout@v1` | `uses: actions/checkout@abc1234... # v1` |
 | Docker image (`image:`) | `image: maildev/maildev:2.2.1` | `image: maildev/maildev@sha256:180ef5... # maildev/maildev:2.2.1` |
 | Docker image (`image: name:`) | `image:`<br>&nbsp;&nbsp;`name: maildev/maildev:2.2.1` | `image:`<br>&nbsp;&nbsp;`name: maildev/maildev@sha256:180ef5... # maildev/maildev:2.2.1` |
-| Dockerfile `FROM` | `FROM golang:1.26.2-alpine AS builder` | `# golang:1.26.2-alpine`<br>`FROM golang@sha256:f85330... AS builder` |
+| Dockerfile `FROM` | `FROM golang:1.27.4-alpine AS builder` | `# golang:1.27.4-alpine`<br>`FROM golang@sha256:70bd7d... AS builder` |
 | GitLab component ref | `component: gitlab.com/group/proj/name@v1.0.0` | `component: gitlab.com/group/proj/name@abc1234... # v1.0.0` |
 | GitLab `image:tag` variable | `TRIVY_TAG: aquasec/trivy:0.69.3` | `TRIVY_TAG: aquasec/trivy@sha256:eafae... # aquasec/trivy:0.69.3` |
 | GitLab bare version variable | `TF_VERSION: "1.14.8"` | `TF_DIGEST: "sha256:6bbb82... # hashicorp/terraform:1.14.8"` |
@@ -104,7 +104,7 @@ The tool scans recursively under `--path`, skipping `node_modules`, `.git`, `ven
 ### One-liner (Linux / macOS)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kirskov/Shapin/df97d9b9fd31e5e9ac80b2257d3eae7d7628509d/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Kirskov/Shapin/e8a95171f967cd9ece1a8e10135c42e90daa6fba/install.sh | sh
 ```
 
 The script URL is pinned to a commit SHA so the install script itself cannot be tampered with. Supports Ubuntu, Debian, Kali, Arch, Alpine, Red Hat, Fedora, and macOS. The script will automatically detect your OS and architecture, download the correct binary, and install it to `/usr/local/bin`.
@@ -112,7 +112,7 @@ The script URL is pinned to a commit SHA so the install script itself cannot be 
 If you hit GitHub API rate limits (common on shared corporate networks), pass a [personal access token](https://github.com/settings/tokens) with the `public_repo` scope:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kirskov/Shapin/df97d9b9fd31e5e9ac80b2257d3eae7d7628509d/install.sh | GITHUB_TOKEN=ghp_xxx sh
+curl -fsSL https://raw.githubusercontent.com/Kirskov/Shapin/e8a95171f967cd9ece1a8e10135c42e90daa6fba/install.sh | GITHUB_TOKEN=ghp_xxx sh
 ```
 
 To install a specific version, use the [Manual](#manual) method below.
@@ -317,14 +317,14 @@ Upload example:
   run: shapin --path . --format sarif --output shapin.sarif --dry-run=false
 
 - name: Upload SARIF
-  uses: github/codeql-action/upload-sarif@v3
+  uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
   with:
     sarif_file: shapin.sarif
 ```
 
 ## Config file
 
-All flags can be set in a `.shapin.json` file at the root of your project. CLI flags always take precedence over the config file.
+All flags can be set in a `.shapin.json` file at the root of your project. CLI flags always take precedence over the config file. The default `.shapin.json` is optional, but a file passed explicitly with `--config` must exist — a missing file is an error.
 
 ```json
 {
@@ -371,6 +371,8 @@ include:
   - component: gitlab.com/my-group/my-catalogue/deploy@2.1.4
     # → component: gitlab.com/my-group/my-catalogue/deploy@abc1234... # 2.1.4
 ```
+
+Projects in subgroups are supported (`gitlab.com/group/subgroup/project/component@tag`), as are tags containing `/`.
 
 The predefined variables `$CI_SERVER_FQDN` and `$CI_SERVER_HOST` are automatically substituted with `--gitlab-host` (default: `gitlab.com`):
 
@@ -579,9 +581,9 @@ Pins Docker `image:` tags inside `.woodpecker.yml`, `.woodpecker.yaml`, and any 
 Pins `FROM image:tag` lines to digests at any depth. The `AS alias` is preserved. The original tag is recorded on the line above as a comment — Docker does not allow inline comments on `FROM` lines.
 
 ```dockerfile
-FROM golang:1.26.2-alpine AS builder
+FROM golang:1.27.4-alpine AS builder
 # →
-# golang:1.26.2-alpine
+# golang:1.27.4-alpine
 FROM golang@sha256:... AS builder
 ```
 
@@ -636,7 +638,9 @@ API calls are automatically retried on HTTP 429 (rate limited) or 503 responses.
 
 ## What it can't do
 
-- **Private Docker registries** — only public registries (Docker Hub, GHCR, Quay.io, etc.) are supported
+- **Private Docker registries** — only public registries (Docker Hub, GHCR, Quay.io, etc.) are supported; registry access is always anonymous
+- **Registries with a port** — references such as `localhost:5000/app:1.0` are left untouched
+- **`FROM --platform=...`** — Dockerfile `FROM` lines with flags before the image are not pinned
 - **Branch refs** — pinning `@main` resolves to the current HEAD SHA, which will become stale — use tags when possible
 - **Unknown GitLab CI variable prefixes** — component paths starting with `$SPLIT_GLOBAL_COMPONENT_ROOT` or similar custom variables cannot be resolved
 - **`parallel: matrix:` image arrays** — matrix values are CI variables resolved at runtime; Shapin cannot pin array entries like `IMAGE: [alpine:3.20, debian:12]`
