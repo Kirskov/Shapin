@@ -141,6 +141,33 @@ module "pinned" {
 	}
 }
 
+// Single-line blocks are pinned; commented-out sources are left alone.
+func TestTerraformResolverInlineAndComments(t *testing.T) {
+	srv := newFakeGitServer(t, nil)
+	defer srv.Close()
+	r := NewTerraformResolver("", "", "", "", "")
+	r.setClient(&http.Client{Transport: rewriteHostTransport{base: srv.URL}})
+
+	content := `module "inline" { source = "git::https://example.com/org/a.git?ref=v1.0.0" }
+# source = "git::https://example.com/org/a.git?ref=v1.0.0"
+  // source = "git::https://example.com/org/a.git?ref=v1.0.0"
+  /* source = "git::https://example.com/org/a.git?ref=v1.0.0" */
+  my_source = "git::https://example.com/org/a.git?ref=v1.0.0"
+`
+	got, _, err := r.Resolve(content, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A # comment would swallow the closing brace: a block comment is used.
+	want := `module "inline" { source = "git::https://example.com/org/a.git?ref=` + tfCommitSHA + `" /* v1.0.0 */ }`
+	if !strings.Contains(got, want) {
+		t.Errorf("inline module not pinned:\n%s", got)
+	}
+	if strings.Count(got, tfCommitSHA) != 1 {
+		t.Errorf("commented-out or unrelated attributes must not be pinned:\n%s", got)
+	}
+}
+
 func TestTerraformResolverDriftAndMissingRef(t *testing.T) {
 	srv := newFakeGitServer(t, nil)
 	defer srv.Close()
@@ -149,6 +176,7 @@ func TestTerraformResolverDriftAndMissingRef(t *testing.T) {
 
 	stale := "4444444444444444444444444444444444444444"
 	content := `  source = "git::https://example.com/org/a.git?ref=` + stale + `" # v1.0.0
+module "b" { source = "git::https://example.com/org/a.git?ref=` + stale + `" /* v2.0.0 */ }
   source = "git::https://example.com/org/a.git?ref=v9.9.9"
 `
 	got, warns, _ := r.Resolve(content, true, false)
@@ -156,6 +184,9 @@ func TestTerraformResolverDriftAndMissingRef(t *testing.T) {
 		t.Errorf("content must be unchanged, got:\n%s", got)
 	}
 	joined := strings.Join(warns, "\n")
+	if strings.Count(joined, "drifted") != 2 {
+		t.Errorf("expected drift for both # and /* */ tag comments, got: %v", warns)
+	}
 	if !strings.Contains(joined, "drifted") || !strings.Contains(joined, `"v9.9.9" not found`) {
 		t.Errorf("expected drift and not-found warnings, got: %v", warns)
 	}

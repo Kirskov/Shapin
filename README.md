@@ -633,7 +633,7 @@ module "vpc" {
 }
 ```
 
-Supported source forms: `git::https://…`, `git::ssh://…`, the `github.com/…` and `bitbucket.org/…` shorthands, and `git@host:path`. A `//subdir` and other query parameters (e.g. `depth=1`) are preserved. Annotated tags are resolved to the commit they point to.
+Supported source forms: `git::https://…`, `git::ssh://…`, the `github.com/…` and `bitbucket.org/…` shorthands, and `git@host:path`. A `//subdir` and other query parameters (e.g. `depth=1`) are preserved. Annotated tags are resolved to the commit they point to. Single-line blocks (`module "x" { source = "…" }`) are pinned too; the ref is then recorded as `/* v5.0.0 */`, since a `#` comment would swallow the closing brace.
 
 Refs are resolved with the Git smart HTTP protocol (the same request as `git ls-remote`), so any Git host works — GitHub, GitLab, Forgejo/Codeberg, Bitbucket or a self-hosted server — without a forge API. SSH sources are looked up over HTTPS on the same host. For private repositories, `--github-token`, `--gitlab-token` and `--forgejo-token` are sent to github.com, `--gitlab-host` and `--forgejo-host` respectively, and never to any other host. Already-pinned sources are checked for drift like actions.
 

@@ -19,13 +19,22 @@ const (
 	gitUploadPackService = "git-upload-pack"
 )
 
+// hclLinePrefix matches what may precede `source =` on a line: plain text
+// and complete quoted strings (e.g. `module "x" {`), but no `#`, `//` or
+// `/*` comment marker outside a string.
+const hclLinePrefix = `(?:[^"#/\n]|"[^"\n]*")*?`
+
 var (
 	// terraformSourceRegex matches a module `source = "..."` attribute and
-	// captures (prefix, source, closing quote).
-	terraformSourceRegex = mustCompile(`(?m)^([ \t]*source[ \t]*=[ \t]*")([^"\n]+)(")`)
-	// terraformPinnedRegex matches an already-pinned source with its tag
-	// comment and captures (source, tag).
-	terraformPinnedRegex = mustCompile(`(?m)^[ \t]*source[ \t]*=[ \t]*"([^"\n]+)"[ \t]*#[ \t]*(\S+)`)
+	// captures (prefix, source, closing quote, rest of line). The attribute may follow other
+	// text on the line (single-line blocks: `module "x" { source = "..." }`),
+	// but not a comment marker or a string, so commented-out lines (`#`, `//`)
+	// are never rewritten.
+	terraformSourceRegex = mustCompile(`(?m)^(` + hclLinePrefix + `\bsource[ \t]*=[ \t]*")([^"\n]+)(")([^\n]*)`)
+	// terraformPinnedRegex matches an already-pinned source followed by its
+	// tag comment, either `# tag` / `// tag` or `/* tag */`, and captures
+	// (source, line-comment tag, block-comment tag).
+	terraformPinnedRegex = mustCompile(`(?m)^` + hclLinePrefix + `\bsource[ \t]*=[ \t]*"([^"\n]+)"[ \t]*(?:(?:#|//)[ \t]*(\S+)|/\*[ \t]*(\S+?)[ \t]*\*/)`)
 )
 
 // gitCredential is HTTP basic auth used for one git host.
@@ -97,7 +106,7 @@ func (r *terraformResolver) Resolve(content string, pinActions, _ bool) (string,
 
 func (r *terraformResolver) pinSources(content string, warns *[]string) string {
 	return replaceMatches(terraformSourceRegex, content, func(parts []string) (string, bool) {
-		prefix, source, quote := parts[1], parts[2], parts[3]
+		prefix, source, quote, rest := parts[1], parts[2], parts[3], parts[4]
 		src, ok := parseGitModuleSource(source)
 		if !ok || src.ref == "" || shaRegex.MatchString(src.ref) {
 			return "", false
@@ -111,8 +120,20 @@ func (r *terraformResolver) pinSources(content string, warns *[]string) string {
 			return "", false
 		}
 		pinned := source[:src.refStart] + sha + source[src.refEnd:]
-		return fmt.Sprintf("%s%s%s # %s", prefix, pinned, quote, src.ref), true
+		return prefix + pinned + quote + refComment(src.ref, rest) + rest, true
 	})
+}
+
+// refComment returns the comment recording ref after a pinned source. A `#`
+// comment runs to the end of the line, so when code follows the attribute on
+// the same line (e.g. `module "x" { source = "..." }`) a `/* */` block
+// comment is used instead to keep the closing brace.
+func refComment(ref, rest string) string {
+	trimmed := strings.TrimSpace(rest)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") {
+		return " # " + ref
+	}
+	return " /* " + ref + " */"
 }
 
 // warnIfDrifted re-resolves the tag recorded next to already-pinned sources
@@ -121,6 +142,9 @@ func (r *terraformResolver) warnIfDrifted(content string, warns *[]string) {
 	for _, parts := range terraformPinnedRegex.FindAllStringSubmatch(content, -1) {
 		src, ok := parseGitModuleSource(parts[1])
 		tag := parts[2]
+		if tag == "" {
+			tag = parts[3]
+		}
 		if !ok || !shaRegex.MatchString(src.ref) {
 			continue
 		}
