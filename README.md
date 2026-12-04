@@ -53,6 +53,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
   - [Woodpecker CI](#woodpecker-ci)
   - [Dockerfile](#dockerfile)
   - [Docker Compose](#docker-compose)
+  - [Terraform](#terraform)
 - [When do you need a token?](#when-do-you-need-a-token)
 - [Rate limiting](#rate-limiting)
 - [What it can't do](#what-it-cant-do)
@@ -72,6 +73,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
 | Docker image (`image:`) | `image: maildev/maildev:2.2.1` | `image: maildev/maildev@sha256:180ef5... # maildev/maildev:2.2.1` |
 | Docker image (`image: name:`) | `image:`<br>&nbsp;&nbsp;`name: maildev/maildev:2.2.1` | `image:`<br>&nbsp;&nbsp;`name: maildev/maildev@sha256:180ef5... # maildev/maildev:2.2.1` |
 | Dockerfile `FROM` | `FROM golang:1.27.4-alpine AS builder` | `# golang:1.27.4-alpine`<br>`FROM golang@sha256:70bd7d... AS builder` |
+| Terraform Git module | `source = "git::https://github.com/org/mod.git?ref=v1.2.0"` | `source = "git::https://github.com/org/mod.git?ref=abc1234..." # v1.2.0` |
 | GitLab component ref | `component: gitlab.com/group/proj/name@v1.0.0` | `component: gitlab.com/group/proj/name@abc1234... # v1.0.0` |
 | GitLab `image:tag` variable | `TRIVY_TAG: aquasec/trivy:0.69.3` | `TRIVY_TAG: aquasec/trivy@sha256:eafae... # aquasec/trivy:0.69.3` |
 | GitLab bare version variable | `TF_VERSION: "1.14.8"` | `TF_DIGEST: "sha256:6bbb82... # hashicorp/terraform:1.14.8"` |
@@ -84,7 +86,7 @@ Already-pinned refs and digests are left untouched. Every provider checks pinned
 
 ## Supported files
 
-The tool scans recursively under `--path`, skipping `node_modules`, `.git`, `vendor`, and `dist`.
+The tool scans recursively under `--path`, skipping `node_modules`, `.git`, `vendor`, `dist`, and `.terraform`.
 
 - **GitHub Actions**: any `.yml`/`.yaml` file inside `.github/workflows/` (and subdirectories)
 - **GitLab CI**:
@@ -98,6 +100,7 @@ The tool scans recursively under `--path`, skipping `node_modules`, `.git`, `ven
   - Any `.yml`/`.yaml` file inside `.woodpecker/` and its subdirectories
 - **Dockerfiles**: `Dockerfile`, `Dockerfile.*`, `*.dockerfile`, `*.Dockerfile` (at any depth) — pins `FROM image:tag` lines
 - **Docker Compose**: `docker-compose.yml`, `docker-compose.yaml`, `docker-compose.*.yml`, `compose.yml`, `compose.yaml`
+- **Terraform**: any `*.tf` file (at any depth) — pins Git module `source` refs
 
 ## Installation
 
@@ -276,7 +279,7 @@ Then rerun `shapin --path .` to resolve the new digest.
 |---|---|---|
 | `--path` | `.` | Path to the project to scan |
 | `--dry-run` | `true` | Show diff without writing files |
-| `--pin-refs` | `true` | Pin `uses:` and `component:` refs to SHAs |
+| `--pin-refs` | `true` | Pin `uses:`, `component:` and Terraform module `?ref=` refs to SHAs |
 | `--pin-images` | `true` | Pin Docker `image:` tags to digests |
 | `--exclude` | — | Comma-separated glob patterns of files to skip |
 | `--config` | `.shapin.json` | Path to config file |
@@ -619,6 +622,30 @@ Pins `image:` tags in `docker-compose.yml`, `docker-compose.yaml`, `docker-compo
 
 ---
 
+### Terraform
+
+Pins the `?ref=` of Git module sources in `*.tf` files to the commit SHA, keeping the original ref as a trailing comment:
+
+```hcl
+module "vpc" {
+  source = "git::https://github.com/terraform-aws-modules/terraform-aws-vpc.git?ref=v5.0.0"
+  # → source = "git::https://github.com/terraform-aws-modules/terraform-aws-vpc.git?ref=26c38a66f12e7c6c93b6a2ba127ad68981a48671" # v5.0.0
+}
+```
+
+Supported source forms: `git::https://…`, `git::ssh://…`, the `github.com/…` and `bitbucket.org/…` shorthands, and `git@host:path`. A `//subdir` and other query parameters (e.g. `depth=1`) are preserved. Annotated tags are resolved to the commit they point to.
+
+Refs are resolved with the Git smart HTTP protocol (the same request as `git ls-remote`), so any Git host works — GitHub, GitLab, Forgejo/Codeberg, Bitbucket or a self-hosted server — without a forge API. SSH sources are looked up over HTTPS on the same host. For private repositories, `--github-token`, `--gitlab-token` and `--forgejo-token` are sent to github.com, `--gitlab-host` and `--forgejo-host` respectively, and never to any other host. Already-pinned sources are checked for drift like actions.
+
+This is controlled by `--pin-refs`.
+
+**Limitations:**
+- Terraform Registry modules (`source = "org/name/provider"` + `version = "…"`) cannot be pinned to a SHA and are left untouched
+- Providers are not handled — use `.terraform.lock.hcl` (`terraform providers lock`) to pin their checksums
+- Sources without `?ref=` (default branch) and `*.tf.json` files are left untouched
+
+---
+
 ## When do you need a token?
 
 | Operation | Token needed? |
@@ -628,6 +655,7 @@ Pins `image:` tags in `docker-compose.yml`, `docker-compose.yaml`, `docker-compo
 | Pinning GitLab components (public) | No — uses the public GitLab API |
 | Pinning GitLab components (private) | Yes — `--gitlab-token` |
 | Pinning Forgejo actions | No for public, `--forgejo-token` for private (sent to `--forgejo-host` only) |
+| Pinning Terraform Git modules | No for public repositories; the matching host token for private ones |
 | Scanning already-pinned files | Same as pinning — already-pinned refs are re-resolved once per run for drift detection |
 
 Prefer passing tokens through the `GITHUB_TOKEN` / `GITLAB_TOKEN` / `FORGEJO_TOKEN` environment variables (or CI secrets) rather than storing them in a committed `.shapin.json`.
