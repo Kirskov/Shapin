@@ -83,7 +83,7 @@ func FuzzDockerResolveImages(f *testing.F) {
 	f.Add("image: @sha256:abc\n")
 	f.Add("notanimage: foo:bar\n")
 	f.Fuzz(func(t *testing.T, content string) {
-		r := newDockerResolver("")
+		r := newDockerResolver()
 		// Replace the HTTP client with one that always returns a fixed digest
 		// so the fuzzer exercises the parsing/regex paths, not networking.
 		r.client = newFakeDigestClient("sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")

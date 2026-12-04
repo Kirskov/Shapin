@@ -52,3 +52,14 @@ func TestMainInvalidConfigFile(t *testing.T) {
 		t.Errorf("expected non-zero exit for invalid config, got output: %s", out)
 	}
 }
+
+func TestMainUsageDoesNotLeakTokens(t *testing.T) {
+	bin := buildBinary(t)
+	const secret = "ghp_supersecretvalue"
+	cmd := exec.Command(bin, "--help")
+	cmd.Env = append(os.Environ(), "GITHUB_TOKEN="+secret, "GITLAB_TOKEN="+secret, "FORGEJO_TOKEN="+secret)
+	out, _ := cmd.CombinedOutput()
+	if strings.Contains(string(out), secret) {
+		t.Errorf("usage output leaks token:\n%s", out)
+	}
+}

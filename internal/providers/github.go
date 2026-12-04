@@ -36,7 +36,7 @@ func NewGitHubResolverWithClient(token string, client *http.Client) *githubResol
 		token:  token,
 		client: client,
 		cache:  newSyncCachePtr(),
-		docker: newDockerResolver(""),
+		docker: newDockerResolver(),
 	}
 }
 
@@ -68,7 +68,7 @@ func (r *githubResolver) warnIfDrifted(content string, warns *[]string) {
 	(&driftChecker{
 		pinnedRegex: githubPinnedRegex,
 		kind:        "tag",
-		resolve:     r.fetchSHA,
+		resolve:     cachedResolver(r.cache, "", r.fetchSHA),
 		repoPath:    actionRepoPath,
 	}).checkAll(content, warns)
 }
@@ -153,7 +153,9 @@ func (r *githubResolver) fetchTagSHA(repo, tag string) (string, error) {
 
 	// Annotated tags point to a tag object, not the commit — dereference it
 	if result.Object.Type == "tag" {
-		if !strings.HasPrefix(result.Object.URL, githubAPIBase) {
+		// Require the trailing slash: a bare prefix check would accept
+		// e.g. https://api.github.com.attacker.example and leak the token.
+		if !strings.HasPrefix(result.Object.URL, githubAPIBase+"/") {
 			return "", fmt.Errorf("unexpected tag object URL: %s", result.Object.URL)
 		}
 		return r.fetchTagObjectSHA(result.Object.URL)
@@ -177,6 +179,10 @@ func (r *githubResolver) fetchTagObjectSHA(url string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d for tag object", resp.StatusCode)
+	}
 
 	var result struct {
 		Object struct {

@@ -1,12 +1,12 @@
 package scanner
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 
 	"github.com/Kirskov/Shapin/internal/contract"
 	"github.com/Kirskov/Shapin/internal/providers"
@@ -37,7 +37,7 @@ func Run(cfg Config) error {
 		providers.NewGitHubResolver(cfg.GitHubToken),
 		providers.NewGitLabResolver(cfg.GitLabHost, cfg.GitLabToken, cfg.TagMappings),
 		providers.NewForgejoResolver(cfg.ForgejoHost, cfg.ForgejoToken),
-		providers.NewCircleCIResolver(""),
+		providers.NewCircleCIResolver(),
 		providers.NewBitbucketResolver(),
 		providers.NewWoodpeckerResolver(),
 		providers.NewDockerfileResolver(),
@@ -49,55 +49,82 @@ func Run(cfg Config) error {
 		return fmt.Errorf("scanning path: %w", err)
 	}
 
-	if len(files) == 0 {
-		fmt.Fprintln(out, "No workflow files found.")
-		return nil
-	}
-
 	format := cfg.Format
 	if format == "" {
 		format = FormatText
 	}
 
+	if len(files) == 0 {
+		switch format {
+		case FormatJSON:
+			return renderJSON(out, nil)
+		case FormatSARIF:
+			return renderSARIF(out, nil, cfg.Version)
+		}
+		fmt.Fprintln(out, "No workflow files found.")
+		return nil
+	}
+
+	// Each file is processed concurrently, but its output is buffered and the
+	// results are emitted in the (deterministic) order returned by WalkDir so
+	// that diffs from different files never interleave and JSON/SARIF output
+	// is stable across runs.
+	type fileResult struct {
+		change *FileChange
+		warns  []string
+		err    error
+		output bytes.Buffer
+	}
+	results := make([]fileResult, len(files))
+
 	const workers = 8
 	var (
-		anyChanged atomic.Bool
-		wg         sync.WaitGroup
-		sem        = make(chan struct{}, workers)
-		mu         sync.Mutex
-		changes    []FileChange
-		allWarnings []fileWarning
+		wg  sync.WaitGroup
+		sem = make(chan struct{}, workers)
 	)
 
-	for _, file := range files {
+	for i, file := range files {
 		wg.Add(1)
 		sem <- struct{}{}
-		go func(filePath string) {
+		go func(res *fileResult, filePath string) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			fileChange, warns, err := processFile(filePath, cfg.Path, providerList, processOpts{
+			res.change, res.warns, res.err = processFile(filePath, cfg.Path, providerList, processOpts{
 				dryRun:     cfg.DryRun,
 				pinActions: cfg.PinActions,
 				pinImages:  cfg.PinImages,
 				format:     format,
-				out:        out,
+				out:        &res.output,
 			})
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "warn: %s: %v\n", filePath, err)
-				return
-			}
-			mu.Lock()
-			if fileChange != nil {
-				anyChanged.Store(true)
-				changes = append(changes, *fileChange)
-			}
-			for _, w := range warns {
-				allWarnings = append(allWarnings, fileWarning{file: filePath, msg: w})
-			}
-			mu.Unlock()
-		}(file)
+		}(&results[i], file)
 	}
 	wg.Wait()
+
+	var (
+		anyChanged  bool
+		changes     []FileChange
+		allWarnings []fileWarning
+	)
+	for i := range results {
+		res := &results[i]
+		if _, err := res.output.WriteTo(out); err != nil {
+			return fmt.Errorf("writing output: %w", err)
+		}
+		if res.err != nil {
+			fmt.Fprintf(os.Stderr, "warn: %s: %v\n", files[i], res.err)
+		}
+		if res.change != nil {
+			anyChanged = true
+			changes = append(changes, *res.change)
+		}
+		for _, w := range res.warns {
+			allWarnings = append(allWarnings, fileWarning{file: files[i], msg: w})
+		}
+	}
+
+	// Warnings go to stderr regardless of the output format so they are not
+	// silently dropped in json/sarif mode.
+	defer printWarnings(allWarnings)
 
 	switch format {
 	case FormatJSON:
@@ -106,20 +133,23 @@ func Run(cfg Config) error {
 		return renderSARIF(out, changes, cfg.Version)
 	}
 
-	if cfg.DryRun && anyChanged.Load() {
+	if cfg.DryRun && anyChanged {
 		fmt.Fprintln(out, "\n(dry-run) No files were modified.")
-	} else if !anyChanged.Load() {
+	} else if !anyChanged {
 		fmt.Fprintln(out, nothingToDoMessage(cfg.PinActions, cfg.PinImages))
 	}
 
-	if len(allWarnings) > 0 {
-		fmt.Fprintln(os.Stderr, "\nWarnings:")
-		for _, w := range allWarnings {
-			fmt.Fprintf(os.Stderr, "  %s: %s\n", w.file, w.msg)
-		}
-	}
-
 	return nil
+}
+
+func printWarnings(warnings []fileWarning) {
+	if len(warnings) == 0 {
+		return
+	}
+	fmt.Fprintln(os.Stderr, "\nWarnings:")
+	for _, w := range warnings {
+		fmt.Fprintf(os.Stderr, "  %s: %s\n", w.file, w.msg)
+	}
 }
 
 type fileWarning struct {

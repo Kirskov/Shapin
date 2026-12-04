@@ -65,18 +65,18 @@ func stripDependencyProxyPrefix(imageRef string) (string, bool) {
 
 // Regex pattern constants — centralised so no pattern is duplicated across files.
 const (
-	patternSHA          = `^[0-9a-f]{40}$`
-	patternDockerImage   = `(?m)^([^#\n]*image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?)`
-	patternDockerName    = `(?m)^([^#\n]*name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?)`
-	patternGLService     = `(?m)^([\t ]*-[\t ]+['"]?)()([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?[\t ]*)$`
-	patternDockerPinned = `image:\s+['"]?([a-zA-Z0-9_.\-/]+)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
-	patternFromLine     = `(?m)^(FROM\s+)([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)([ \t][^\n]*\n|\n)`
-	patternFromPinned   = `(?m)^#\s+([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)\nFROM\s+[a-zA-Z0-9_.\-/]+@(sha256:[0-9a-f]+)`
-	patternGHAction     = `(uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
-	patternGHPinned     = `uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
-	patternGLComponent  = `(component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
-	patternGLPinned     = `component:\s+([a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
-	patternGLInputTag     = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
+	patternSHA             = `^[0-9a-f]{40}$`
+	patternDockerImage     = `(?m)^([^#\n]*image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?)`
+	patternDockerName      = `(?m)^([^#\n]*name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?)`
+	patternGLService       = `(?m)^([\t ]*-[\t ]+['"]?)()([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?[\t ]*)$`
+	patternDockerPinned    = `image:\s+['"]?([a-zA-Z0-9_.\-/]+)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
+	patternFromLine        = `(?m)^(FROM[ \t]+)([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
+	patternFromPinned      = `(?m)^#\s+([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)\r?\nFROM\s+[a-zA-Z0-9_.\-/]+@(sha256:[0-9a-f]+)`
+	patternGHAction        = `(uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
+	patternGHPinned        = `uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	patternGLComponent     = `(component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
+	patternGLPinned        = `component:\s+([a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	patternGLInputTag      = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
 	patternGLMappedVersion = `(?m)^(\s*)([A-Z0-9_]+):\s+(['"]?)([A-Za-z0-9][A-Za-z0-9._\-]*)(['"]?)[^\S\n]*$`
 
 	bearerPrefix = "Bearer "
@@ -91,27 +91,27 @@ var shaRegex = regexp.MustCompile(patternSHA)
 // e.g. TF_VERSION → stem "TF" → "hashicorp/terraform".
 // User-supplied tag-mappings in .shapin.json extend or override these.
 var builtinStemMappings = map[string]string{
-	"TF":        "hashicorp/terraform",
-	"TERRAFORM": "hashicorp/terraform",
-	"NODE":      "node",
-	"NODEJS":    "node",
-	"TRIVY":     "aquasec/trivy",
-	"JAVA":      "eclipse-temurin",
-	"ALPINE":    "alpine",
-	"PYTHON":    "python",
-	"GO":        "golang",
-	"GOLANG":    "golang",
-	"RUBY":      "ruby",
-	"RUST":      "rust",
-	"DOTNET":    "mcr.microsoft.com/dotnet/sdk",
-	"KUBECTL":   "bitnami/kubectl",
-	"HELM":      "alpine/helm",
-	"POSTGRES":  "postgres",
-	"MYSQL":     "mysql",
-	"REDIS":     "redis",
-	"NGINX":     "nginx",
-	"SONARQUBE": "sonarsource/sonar-scanner-cli",
-	"SONAR":     "sonarsource/sonar-scanner-cli",
+	"TF":            "hashicorp/terraform",
+	"TERRAFORM":     "hashicorp/terraform",
+	"NODE":          "node",
+	"NODEJS":        "node",
+	"TRIVY":         "aquasec/trivy",
+	"JAVA":          "eclipse-temurin",
+	"ALPINE":        "alpine",
+	"PYTHON":        "python",
+	"GO":            "golang",
+	"GOLANG":        "golang",
+	"RUBY":          "ruby",
+	"RUST":          "rust",
+	"DOTNET":        "mcr.microsoft.com/dotnet/sdk",
+	"KUBECTL":       "bitnami/kubectl",
+	"HELM":          "alpine/helm",
+	"POSTGRES":      "postgres",
+	"MYSQL":         "mysql",
+	"REDIS":         "redis",
+	"NGINX":         "nginx",
+	"SONARQUBE":     "sonarsource/sonar-scanner-cli",
+	"SONAR":         "sonarsource/sonar-scanner-cli",
 	"AWS_CLI":       "amazon/aws-cli",
 	"AWSCLI":        "amazon/aws-cli",
 	"CURL":          "curlimages/curl",
@@ -138,15 +138,15 @@ var builtinStemMappings = map[string]string{
 	"OPENTOFU":      "ghcr.io/opentofu/opentofu",
 	"TOFU":          "ghcr.io/opentofu/opentofu",
 	"VALKEY":        "valkey/valkey",
-	"GRAFANA":      "grafana/grafana",
-	"PROMETHEUS":   "prom/prometheus",
-	"ALERTMANAGER": "prom/alertmanager",
-	"TRAEFIK":      "traefik",
-	"CADDY":        "caddy",
-	"TELEGRAF":     "telegraf",
-	"BASH":         "bash",
-	"SELENIUM":     "selenium/standalone-chrome",
-	"SYFT":         "anchore/syft",
+	"GRAFANA":       "grafana/grafana",
+	"PROMETHEUS":    "prom/prometheus",
+	"ALERTMANAGER":  "prom/alertmanager",
+	"TRAEFIK":       "traefik",
+	"CADDY":         "caddy",
+	"TELEGRAF":      "telegraf",
+	"BASH":          "bash",
+	"SELENIUM":      "selenium/standalone-chrome",
+	"SYFT":          "anchore/syft",
 }
 
 // versionMarkers are the tokens that may appear as a prefix or suffix
@@ -363,6 +363,18 @@ func (d *driftChecker) checkAll(content string, warns *[]string) {
 	}
 }
 
+// cachedResolver wraps a (ref, tag) resolver so that lookups share the given
+// cache, using the same "<prefix><ref>@<tag>" keys as the pinning code. This
+// lets drift checks of already-pinned refs reuse (and populate) the cache
+// instead of issuing one uncached API call per pinned ref.
+func cachedResolver(cache *syncCache, prefix string, fetch func(ref, tag string) (string, error)) func(ref, tag string) (string, error) {
+	return func(ref, tag string) (string, error) {
+		return cache.getOrSet(prefix+ref+"@"+tag, func() (string, error) {
+			return fetch(ref, tag)
+		})
+	}
+}
+
 // actionRepoPath extracts "owner/repo" from an action path like "owner/repo/subdir".
 func actionRepoPath(action string) string {
 	return strings.Join(strings.SplitN(action, "/", 3)[:2], "/")
@@ -397,23 +409,6 @@ func slashDir(path string) string {
 
 func slashBase(path string) string {
 	return filepath.Base(path)
-}
-
-// assertWithinRoot returns an error if path is not contained within root,
-// preventing directory traversal attacks.
-func assertWithinRoot(path, root string) error {
-	absRoot, err := filepath.Abs(root)
-	if err != nil {
-		return fmt.Errorf("resolving root: %w", err)
-	}
-	absPath, err := filepath.Abs(path)
-	if err != nil {
-		return fmt.Errorf("resolving path: %w", err)
-	}
-	if !strings.HasPrefix(absPath, absRoot+string(filepath.Separator)) {
-		return fmt.Errorf("path %q escapes root %q", path, root)
-	}
-	return nil
 }
 
 // doWithRetry executes the request, retrying on 429 (rate limited) or 503
@@ -485,7 +480,7 @@ func parseRetryAfter(h string) (time.Duration, bool) {
 	}
 	if t, err := http.ParseTime(h); err == nil {
 		if d := time.Until(t); d > 0 {
-			return d, true
+			return min(d, maxRetryDelay), true
 		}
 	}
 	return 0, false
@@ -497,7 +492,7 @@ func parseRateLimitReset(h string) (time.Duration, bool) {
 	}
 	if unix, err := strconv.ParseInt(h, 10, 64); err == nil {
 		if d := time.Until(time.Unix(unix, 0)); d > 0 {
-			return d, true
+			return min(d, maxRetryDelay), true
 		}
 	}
 	return 0, false

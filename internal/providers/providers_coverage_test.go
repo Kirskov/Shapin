@@ -11,10 +11,10 @@ import (
 )
 
 const (
-	testGitLabCom       = defaultGitLabHost
-	testOwnerRepo       = "owner/repo"
-	testEncodedProject  = "group%2Fproject"
-	testTagV1           = "v1.0.0"
+	testGitLabCom        = defaultGitLabHost
+	testOwnerRepo        = "owner/repo"
+	testEncodedProject   = "group%2Fproject"
+	testTagV1            = "v1.0.0"
 	testGitRefsTagsPath  = "/git/refs/tags/"
 	testExpectFmt        = "expected %q, got %q"
 	testPinComponentsFmt = "pinComponents: %v"
@@ -30,8 +30,10 @@ func TestExtractProjectPath(t *testing.T) {
 	}{
 		{"gitlab.com/group/project/component", "group/project", false},
 		{"gitlab.com/group/project", "group/project", false},
-		{"no-dot/group/project/name", "", true},   // no hostname
-		{"gitlab.com/onlyone", "", true},           // too short
+		{"gitlab.com/group/sub/project/component", "group/sub/project", false},
+		{"gitlab.com/a/b/c/project/component", "a/b/c/project", false},
+		{"no-dot/group/project/name", "", true}, // no hostname
+		{"gitlab.com/onlyone", "", true},        // too short
 	}
 	for _, c := range cases {
 		got, err := extractProjectPath(c.input)
@@ -86,21 +88,6 @@ func TestAnsiReturnEmptyInTest(t *testing.T) {
 	got := Ansi(AnsiRed)
 	if got != "" {
 		t.Errorf("Ansi() in test should return empty string, got %q", got)
-	}
-}
-
-// ── assertWithinRoot (providers) ──────────────────────────────────────────────
-
-func TestAssertWithinRootProviders(t *testing.T) {
-	t.TempDir() // ensure t.TempDir works
-	dir := t.TempDir()
-	sub := dir + "/sub/file.yml"
-	if err := assertWithinRoot(sub, dir); err != nil {
-		t.Errorf("expected no error for path inside root, got: %v", err)
-	}
-	outside := dir + "/../other"
-	if err := assertWithinRoot(outside, dir); err == nil {
-		t.Error("expected error for path outside root")
 	}
 }
 
@@ -315,7 +302,7 @@ func TestProviderNames(t *testing.T) {
 		{"GitHub", NewGitHubResolver("").Name()},
 		{"Forgejo", NewForgejoResolver("", "").Name()},
 		{"Dockerfile", NewDockerfileResolver().Name()},
-		{"CircleCI", NewCircleCIResolver("").Name()},
+		{"CircleCI", NewCircleCIResolver().Name()},
 		{"Bitbucket", NewBitbucketResolver().Name()},
 		{"Woodpecker", NewWoodpeckerResolver().Name()},
 		{"Compose", NewComposeResolver().Name()},
@@ -362,7 +349,7 @@ func TestGitHubFetchTagObjectSHA(t *testing.T) {
 func TestForgejoFetchTagSHA(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode([]map[string]any{
-			{"object": map[string]string{"sha": testFakeSHA}},
+			{"ref": "refs/tags/" + testTagV1, "object": map[string]string{"sha": testFakeSHA}},
 		})
 	}))
 	defer srv.Close()

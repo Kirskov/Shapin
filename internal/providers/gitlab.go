@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"go.yaml.in/yaml/v3"
 	"maps"
-	"regexp"
-	"gopkg.in/yaml.v3"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -52,6 +53,7 @@ func NewGitLabResolver(host, token string, userMappings map[string]string) *gitl
 	if host == "" {
 		host = defaultGitLabHost
 	}
+	host = strings.TrimRight(host, "/")
 	merged := make(map[string]string, len(builtinStemMappings)+len(userMappings))
 	maps.Copy(merged, builtinStemMappings)
 	// User-supplied mappings override builtins.
@@ -63,7 +65,7 @@ func NewGitLabResolver(host, token string, userMappings map[string]string) *gitl
 		token:       token,
 		client:      newHTTPClient(),
 		cache:       newSyncCachePtr(),
-		docker:      newDockerResolver(token),
+		docker:      newDockerResolver(),
 		tagMappings: merged,
 	}
 }
@@ -191,7 +193,7 @@ func (r *gitlabResolver) pinInputTagMatch(tagKeys map[string]bool, warns *[]stri
 			return match
 		}
 
-		digest, err := r.docker.fetchDigest(image, tag)
+		digest, err := r.docker.cachedDigest(image, tag)
 		if err != nil {
 			*warns = append(*warns, fmt.Sprintf("GitLab input %s (%s:%s): %v", key, image, tag, err))
 			return match
@@ -294,7 +296,7 @@ func (r *gitlabResolver) resolveMappedVersionInputs(content string, warns *[]str
 		}
 		stem := extractStem(key)
 		image := r.lookupStem(stem)
-		digest, err := r.docker.fetchDigest(image, version)
+		digest, err := r.docker.cachedDigest(image, version)
 		if err != nil {
 			*warns = append(*warns, fmt.Sprintf("GitLab input %s (%s:%s): %v", key, image, version, err))
 			return match
@@ -404,7 +406,7 @@ func (r *gitlabResolver) resolveSpecInputs(content string, warns *[]string) stri
 		return content
 	}
 	for key, entry := range entries {
-		digest, err := r.docker.fetchDigest(entry.image, entry.version)
+		digest, err := r.docker.cachedDigest(entry.image, entry.version)
 		if err != nil {
 			*warns = append(*warns, fmt.Sprintf("GitLab spec input %s (%s:%s): %v", key, entry.image, entry.version, err))
 			continue
@@ -494,7 +496,7 @@ func (r *gitlabResolver) warnIfDrifted(content string, warns *[]string) {
 	(&driftChecker{
 		pinnedRegex: gitlabPinnedComponentRegex,
 		kind:        "ref",
-		resolve:     r.fetchComponentSHA,
+		resolve:     cachedResolver(r.cache, "component:", r.fetchComponentSHA),
 	}).checkAll(content, warns)
 }
 
@@ -506,7 +508,8 @@ func (r *gitlabResolver) fetchComponentSHA(component, ref string) (string, error
 	if err != nil {
 		return "", err
 	}
-	encoded := strings.ReplaceAll(projectPath, "/", "%2F")
+	encoded := url.PathEscape(projectPath)
+	ref = url.PathEscape(ref) // tags/branches may contain '/', e.g. release/1.0
 
 	// Try tags API first — works without a token for public projects.
 	if sha, err := r.fetchTagSHA(encoded, ref); err == nil {
@@ -568,18 +571,23 @@ func (r *gitlabResolver) fetchCommitSHA(encodedProject, ref string) (string, err
 	return result.ID, nil
 }
 
-// extractProjectPath extracts "group/project" from a component path like
-// "gitlab.com/group/project/component". The first segment must contain a dot
-// (i.e. be a hostname); paths without a hostname are invalid per the GitLab CI spec.
+// extractProjectPath extracts the full project path from a component path of
+// the form <fqdn>/<project-full-path>/<component-name>, e.g.
+// "gitlab.com/group/subgroup/project/component" → "group/subgroup/project".
+// The first segment must contain a dot (i.e. be a hostname). A path with only
+// two segments after the host is treated as group/project (no component name).
 func extractProjectPath(component string) (string, error) {
 	parts := strings.Split(component, "/")
-	if len(parts) < 1 || !strings.Contains(parts[0], ".") {
+	if !strings.Contains(parts[0], ".") {
 		return "", fmt.Errorf("component path must start with a hostname (e.g. gitlab.com/...): %s", component)
 	}
 	if len(parts) < 3 {
 		return "", fmt.Errorf("component path too short, expected hostname/group/project/name: %s", component)
 	}
-	return parts[1] + "/" + parts[2], nil
+	if len(parts) == 3 {
+		return parts[1] + "/" + parts[2], nil
+	}
+	return strings.Join(parts[1:len(parts)-1], "/"), nil
 }
 
 // Resolve replaces image tags, bare version inputs, and component refs to digests/SHAs.

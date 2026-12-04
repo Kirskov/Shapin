@@ -22,6 +22,6 @@ func NewWoodpeckerResolver() *imageOnlyResolver {
 			dir := slashDir(p)
 			return (dir == woodpeckerDir || strings.HasPrefix(dir, woodpeckerDir+"/")) && isYAML(slashBase(p))
 		},
-		docker: newDockerResolver(""),
+		docker: newDockerResolver(),
 	}
 }

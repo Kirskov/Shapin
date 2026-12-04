@@ -140,8 +140,8 @@ func TestRenderJSONEmpty(t *testing.T) {
 	if err := renderJSON(&buf, nil); err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(buf.String()) != "null" {
-		t.Errorf("expected null for empty changes, got %q", buf.String())
+	if strings.TrimSpace(buf.String()) != "[]" {
+		t.Errorf("expected [] for empty changes, got %q", buf.String())
 	}
 }
 
@@ -177,12 +177,21 @@ func TestRenderSARIFEmpty(t *testing.T) {
 // ── config_file ───────────────────────────────────────────────────────────────
 
 func TestLoadConfigFileNotExist(t *testing.T) {
-	cfg, err := LoadConfigFile("/nonexistent/path/.shapin.json")
+	// An explicitly requested config file that is missing must be reported.
+	if _, err := LoadConfigFile("/nonexistent/path/.shapin.json"); err == nil {
+		t.Fatal("expected error for missing explicit config file")
+	}
+}
+
+func TestLoadConfigFileDefaultNotExist(t *testing.T) {
+	// The implicit default (.shapin.json in cwd) may be absent.
+	t.Chdir(t.TempDir())
+	cfg, err := LoadConfigFile("")
 	if err != nil {
-		t.Fatalf("expected nil error for missing file, got: %v", err)
+		t.Fatalf("expected nil error for missing default file, got: %v", err)
 	}
 	if cfg != nil {
-		t.Error("expected nil config for missing file")
+		t.Error("expected nil config for missing default file")
 	}
 }
 

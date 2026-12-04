@@ -25,12 +25,13 @@ func NewForgejoResolver(host, token string) *forgejoResolver {
 	if host == "" {
 		host = DefaultForgejoHost
 	}
+	host = strings.TrimRight(host, "/")
 	return &forgejoResolver{
 		host:   host,
 		token:  token,
 		client: newHTTPClient(),
 		cache:  newSyncCachePtr(),
-		docker: newDockerResolver(""),
+		docker: newDockerResolver(),
 	}
 }
 
@@ -62,7 +63,7 @@ func (r *forgejoResolver) warnIfDrifted(content string, warns *[]string) {
 	(&driftChecker{
 		pinnedRegex: githubPinnedRegex,
 		kind:        "tag",
-		resolve:     r.fetchSHA,
+		resolve:     cachedResolver(r.cache, "", r.fetchSHA),
 		repoPath:    actionRepoPath,
 	}).checkAll(content, warns)
 }
@@ -85,26 +86,11 @@ func (r *forgejoResolver) fetchSHA(repo, ref string) (string, error) {
 		}
 	}
 	url := fmt.Sprintf("%s/api/v1/repos/%s/commits/%s", r.host, repo, ref)
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return "", err
-	}
-	if r.token != "" {
-		req.Header.Set("Authorization", bearerPrefix+r.token)
-	}
-	resp, err := doWithRetry(r.client, req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP %d for ref %s", resp.StatusCode, ref)
-	}
 	var result struct {
 		SHA string `json:"sha"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", err
+	if err := r.getJSON(r.host, url, &result); err != nil {
+		return "", fmt.Errorf("ref %s: %w", ref, err)
 	}
 	if result.SHA == "" {
 		return "", fmt.Errorf("empty SHA returned")
@@ -112,34 +98,72 @@ func (r *forgejoResolver) fetchSHA(repo, ref string) (string, error) {
 	return result.SHA, nil
 }
 
-func (r *forgejoResolver) fetchTagSHA(host, repo, tag string) (string, error) {
-	url := fmt.Sprintf("%s/api/v1/repos/%s/git/refs/tags/%s", host, repo, tag)
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return "", err
-	}
-	if r.token != "" {
+// authorize adds the configured token to req, but only when the request
+// targets the configured host: the token must never be sent to the public
+// code.forgejo.org fallback.
+func (r *forgejoResolver) authorize(req *http.Request, host string) {
+	if r.token != "" && host == r.host {
 		req.Header.Set("Authorization", bearerPrefix+r.token)
 	}
+}
+
+func (r *forgejoResolver) getJSON(host, url string, out any) error {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return err
+	}
+	r.authorize(req, host)
 	resp, err := doWithRetry(r.client, req)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP %d for tag %s", resp.StatusCode, tag)
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	// Gitea/Forgejo returns an array of refs
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func (r *forgejoResolver) fetchTagSHA(host, repo, tag string) (string, error) {
+	url := fmt.Sprintf("%s/api/v1/repos/%s/git/refs/tags/%s", host, repo, tag)
+	// Gitea/Forgejo returns an array of refs whose name *starts with* the
+	// requested one (e.g. v1 → v1, v1.0.0, v1.2.3), so pick the exact match.
 	var refs []struct {
+		Ref    string `json:"ref"`
+		Object struct {
+			SHA  string `json:"sha"`
+			Type string `json:"type"`
+		} `json:"object"`
+	}
+	if err := r.getJSON(host, url, &refs); err != nil {
+		return "", fmt.Errorf("tag %s: %w", tag, err)
+	}
+	want := "refs/tags/" + tag
+	for _, ref := range refs {
+		if ref.Ref != want || ref.Object.SHA == "" {
+			continue
+		}
+		if ref.Object.Type == "tag" {
+			// Annotated tag: dereference the tag object to its commit.
+			return r.fetchTagObjectSHA(host, repo, ref.Object.SHA)
+		}
+		return ref.Object.SHA, nil
+	}
+	return "", fmt.Errorf("no ref found for tag %s", tag)
+}
+
+func (r *forgejoResolver) fetchTagObjectSHA(host, repo, sha string) (string, error) {
+	url := fmt.Sprintf("%s/api/v1/repos/%s/git/tags/%s", host, repo, sha)
+	var tag struct {
 		Object struct {
 			SHA string `json:"sha"`
 		} `json:"object"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&refs); err != nil {
-		return "", err
+	if err := r.getJSON(host, url, &tag); err != nil {
+		return "", fmt.Errorf("tag object %s: %w", sha, err)
 	}
-	if len(refs) == 0 {
-		return "", fmt.Errorf("no ref found for tag %s", tag)
+	if tag.Object.SHA == "" {
+		return "", fmt.Errorf("empty SHA returned for tag object")
 	}
-	return refs[0].Object.SHA, nil
+	return tag.Object.SHA, nil
 }

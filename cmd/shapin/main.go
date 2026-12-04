@@ -37,11 +37,11 @@ func main() {
 	configPath := flag.String("config", "", "path to config file (default: .shapin.json)")
 	path := flag.String("path", ".", "path to the project to scan")
 	dryRun := flag.Bool("dry-run", true, "show changes without writing files")
-	githubToken := flag.String("github-token", os.Getenv("GITHUB_TOKEN"), "GitHub API token")
-	gitlabToken := flag.String("gitlab-token", os.Getenv("GITLAB_TOKEN"), "GitLab API token")
+	githubToken := flag.String("github-token", "", "GitHub API token (default: $GITHUB_TOKEN)")
+	gitlabToken := flag.String("gitlab-token", "", "GitLab API token (default: $GITLAB_TOKEN)")
 	gitlabHost := flag.String("gitlab-host", "https://gitlab.com", "GitLab host URL")
 	forgejoHost := flag.String("forgejo-host", "", "Forgejo instance URL (default: "+providers.DefaultForgejoHost+")")
-	forgejoToken := flag.String("forgejo-token", os.Getenv("FORGEJO_TOKEN"), "Forgejo API token")
+	forgejoToken := flag.String("forgejo-token", "", "Forgejo API token (default: $FORGEJO_TOKEN)")
 	pinActions := flag.Bool("pin-refs", true, "pin CI component/action refs to SHAs")
 	pinImages := flag.Bool("pin-images", true, "pin Docker image: tags to digests")
 	exclude := flag.String("exclude", "", "comma-separated glob patterns to exclude (e.g. '.github/workflows/skip.yml')")
@@ -93,6 +93,13 @@ func main() {
 	}
 	cfgFile.ApplyTo(&cfg, explicitly)
 
+	// Tokens fall back to the environment only after flags and the config file
+	// have been applied. They are deliberately not used as flag defaults: the
+	// usage text prints defaults, which would leak secrets to stderr/CI logs.
+	envFallback(&cfg.GitHubToken, "GITHUB_TOKEN")
+	envFallback(&cfg.GitLabToken, "GITLAB_TOKEN")
+	envFallback(&cfg.ForgejoToken, "FORGEJO_TOKEN")
+
 	if cfg.Format != scanner.FormatText && cfg.Format != scanner.FormatJSON && cfg.Format != scanner.FormatSARIF {
 		fmt.Fprintf(os.Stderr, "error: invalid --format %q: must be text, json, or sarif\n", cfg.Format)
 		os.Exit(1)
@@ -108,5 +115,11 @@ func main() {
 	if err := scanner.Run(cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
+	}
+}
+
+func envFallback(dst *string, name string) {
+	if *dst == "" {
+		*dst = os.Getenv(name)
 	}
 }
