@@ -72,7 +72,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printUsage(fs, stderr) }
 
-	configPath := fs.String("config", "", "path to config file (default: .shapin.json)")
+	configPath := fs.String("config", "", "path to config file (default: .shapin.json, .config/shapin.json or .config/.shapin.json)")
 	path := fs.String("path", ".", "path to the project to scan")
 	dryRun := fs.Bool("dry-run", true, "show changes without writing files")
 	check := fs.Bool("check", false, "CI mode: never write files, exit 1 if any ref is unpinned, has drifted or cannot be verified")

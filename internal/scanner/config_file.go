@@ -5,9 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 const defaultConfigFile = ".shapin.json"
+
+// defaultConfigFiles are the places a config file is looked for, relative to
+// the current directory: the project root, or the .config/ directory
+// (https://dot-config.github.io) to keep the root uncluttered.
+var defaultConfigFiles = []string{
+	defaultConfigFile,
+	filepath.Join(".config", "shapin.json"),
+	filepath.Join(".config", ".shapin.json"),
+}
 
 // ConfigFile is the structure of a .shapin.json config file.
 // All fields are optional; CLI flags take precedence over file values.
@@ -35,14 +46,19 @@ type ConfigFile struct {
 	CustomPatterns     []CustomPattern   `json:"custom-patterns"`
 }
 
-// LoadConfigFile reads a .shapin.json file from the given path.
-// If path is empty it looks for .shapin.json in the current directory.
-// An explicitly requested config file that does not exist is an error; only
-// the implicit default may be absent.
+// LoadConfigFile reads a config file from the given path. If path is empty
+// it looks for one of defaultConfigFiles; finding more than one is an error,
+// so that it is always clear which file applies. An explicitly requested
+// config file that does not exist is an error; only the implicit default may
+// be absent.
 func LoadConfigFile(path string) (*ConfigFile, error) {
 	explicit := path != ""
 	if !explicit {
-		path = defaultConfigFile
+		found, err := findDefaultConfigFile()
+		if err != nil || found == "" {
+			return nil, err
+		}
+		path = found
 	}
 
 	data, err := os.ReadFile(path) // #nosec G304 — path is user-supplied --config flag, intentional
@@ -58,6 +74,28 @@ func LoadConfigFile(path string) (*ConfigFile, error) {
 		return nil, fmt.Errorf("parsing config file %s: %w", path, err)
 	}
 	return &cfg, nil
+}
+
+// findDefaultConfigFile returns the default config file present in the
+// current directory, "" if there is none, or an error if there are several.
+func findDefaultConfigFile() (string, error) {
+	var found []string
+	for _, p := range defaultConfigFiles {
+		if _, err := os.Stat(p); err == nil {
+			found = append(found, p)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("reading config file %s: %w", p, err)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", nil
+	case 1:
+		return found[0], nil
+	default:
+		return "", fmt.Errorf("several config files found (%s): keep only one, or choose with --config",
+			strings.Join(found, ", "))
+	}
 }
 
 // ApplyTo merges config file values into cfg, only for fields not already set
