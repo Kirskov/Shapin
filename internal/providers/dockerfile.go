@@ -99,7 +99,7 @@ var (
 	// buildArgRefRegex matches $NAME and ${NAME...} references.
 	buildArgRefRegex = mustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
 	// imageTagVarRegex matches an operand `image:${VAR}` / `image:$VAR`.
-	imageTagVarRegex = mustCompile(`^([a-zA-Z0-9_.\-/]+):\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
+	imageTagVarRegex = mustCompile(`^(` + patternImageName + `):\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
 	// wholeVarRegex matches an operand that is exactly `${VAR}` / `$VAR`.
 	wholeVarRegex = mustCompile(`^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
 )

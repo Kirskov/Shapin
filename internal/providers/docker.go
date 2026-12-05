@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,11 +35,45 @@ var dockerServiceRegex = mustCompile(patternGLService)
 // dockerPinnedRegex matches already-pinned `image: name@sha256:digest # tag`.
 var dockerPinnedRegex = mustCompile(patternDockerPinned)
 
-// dockerResolver resolves image tags to digests using anonymous registry
-// access only: no user credential is ever sent to a registry.
+// dockerResolver resolves image tags to digests. Registry access is
+// anonymous unless registry credentials were provided (--registry-auth); see
+// registry_auth.go for the rules on where credentials may be sent.
 type dockerResolver struct {
 	client *http.Client
 	cache  syncCache
+	creds  *RegistryCredentials // nil: anonymous access only
+}
+
+// registryAuth carries the credentials available for one registry.
+type registryAuth struct {
+	host string      // registry host[:port] the credentials belong to
+	cred *credential // nil when anonymous
+}
+
+// registryAuthFor looks up the credentials stored for registryHost.
+func (d *dockerResolver) registryAuthFor(registryHost string) (registryAuth, error) {
+	cred, ok, err := d.creds.lookup(registryHost)
+	if err != nil || !ok {
+		return registryAuth{host: registryHost}, err
+	}
+	return registryAuth{host: registryHost, cred: &cred}, nil
+}
+
+// basicAuthHeader returns the Authorization header value for HTTP Basic auth.
+func basicAuthHeader(c *credential) string {
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(c.username+":"+c.password))
+}
+
+// clientFor returns the HTTP client to use for a request made on behalf of
+// auth. Requests carrying credentials never follow redirects, so a
+// credential can only reach the host it was addressed to.
+func (d *dockerResolver) clientFor(auth registryAuth) *http.Client {
+	if auth.cred == nil {
+		return d.client
+	}
+	c := *d.client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &c
 }
 
 func newDockerResolver() *dockerResolver {
@@ -119,9 +154,8 @@ func isServicesKey(trimmed string) bool {
 // pinImageRefs pins all image references matched by re in content.
 //
 // A match immediately followed by '@', ':' or '/' is only a fragment of a
-// longer reference — e.g. `localhost:5000/app:1.0` (registry with port) or
-// `node:20@sha256:...` (already pinned) — and is left untouched rather than
-// being rewritten into a broken reference.
+// longer reference — e.g. `node:20@sha256:...` (already pinned) — and is left
+// untouched rather than being rewritten into a broken reference.
 func (d *dockerResolver) pinImageRefs(re *regexp.Regexp, content string, warns *[]string) string {
 	var b strings.Builder
 	last := 0
@@ -212,18 +246,28 @@ func (d *dockerResolver) cachedDigest(image, tag string) (string, error) {
 // fetchDigest fetches the docker content digest for image:tag.
 func (d *dockerResolver) fetchDigest(image, tag string) (string, error) {
 	registryHost, repoPath := splitRegistryAndRepo(image)
+	manifestURL := fmt.Sprintf("https://%s/v2/%s/manifests/%s", registryHost, repoPath, tag)
+	// Defense in depth: the request must go to the registry the credentials
+	// are looked up for.
+	if u, err := url.Parse(manifestURL); err != nil || u.Host != registryHost {
+		return "", fmt.Errorf("invalid registry host %q", registryHost)
+	}
 
-	// Fetch an auth token for this registry/repo
-	token, err := d.fetchAuthToken(registryHost, repoPath)
+	auth, err := d.registryAuthFor(registryHost)
 	if err != nil {
 		return "", fmt.Errorf("auth: %w", err)
 	}
 
-	manifestURL := fmt.Sprintf("https://%s/v2/%s/manifests/%s", registryHost, repoPath, tag)
-	digest, err := d.manifestDigest(http.MethodHead, manifestURL, token)
+	// Fetch an auth token for this registry/repo
+	token, err := d.fetchAuthToken(registryHost, repoPath, auth)
+	if err != nil {
+		return "", fmt.Errorf("auth: %w", err)
+	}
+
+	digest, err := d.manifestDigest(http.MethodHead, manifestURL, token, auth)
 	if err != nil && errors.Is(err, errNoDigest) {
 		// A few registries omit the digest header on HEAD — retry with GET.
-		digest, err = d.manifestDigest(http.MethodGet, manifestURL, token)
+		digest, err = d.manifestDigest(http.MethodGet, manifestURL, token, auth)
 	}
 	return digest, err
 }
@@ -233,23 +277,28 @@ var errNoDigest = errors.New("no " + dockerContentDigest + " header in response"
 
 // manifestDigest requests the manifest with the given method and returns the
 // Docker-Content-Digest header.
-func (d *dockerResolver) manifestDigest(method, manifestURL, token string) (string, error) {
-	resp, err := d.getManifest(method, manifestURL, token)
+func (d *dockerResolver) manifestDigest(method, manifestURL, token string, auth registryAuth) (string, error) {
+	authz := ""
+	if token != "" {
+		authz = bearerPrefix + token
+	}
+	resp, err := d.getManifest(method, manifestURL, authz, auth)
 	if err != nil {
 		return "", err
 	}
 	// The pre-guessed token endpoint may not exist for this registry: follow the
-	// standard Www-Authenticate Bearer challenge once and retry anonymously.
+	// standard Www-Authenticate challenge once and retry.
+	withheldFrom := ""
 	if resp.StatusCode == http.StatusUnauthorized {
 		challenge := resp.Header.Get("Www-Authenticate")
 		if err := resp.Body.Close(); err != nil {
 			return "", fmt.Errorf("closing response body: %w", err)
 		}
-		token, err = d.fetchChallengeToken(challenge)
+		authz, withheldFrom, err = d.answerChallenge(challenge, auth)
 		if err != nil {
 			return "", fmt.Errorf("auth: %w", err)
 		}
-		if resp, err = d.getManifest(method, manifestURL, token); err != nil {
+		if resp, err = d.getManifest(method, manifestURL, authz, auth); err != nil {
 			return "", err
 		}
 	}
@@ -259,6 +308,10 @@ func (d *dockerResolver) manifestDigest(method, manifestURL, token string) (stri
 		return "", errNoDigest
 	}
 	if resp.StatusCode != http.StatusOK {
+		if withheldFrom != "" {
+			return "", fmt.Errorf("HTTP %d (credentials for %s were not sent to its token service on %s: different host)",
+				resp.StatusCode, auth.host, withheldFrom)
+		}
 		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
@@ -282,7 +335,7 @@ var manifestAccept = []string{
 // getManifest issues a manifest request. HEAD is preferred: the digest is in
 // the Docker-Content-Digest header and HEAD requests do not count against
 // Docker Hub pull rate limits.
-func (d *dockerResolver) getManifest(method, manifestURL, token string) (*http.Response, error) {
+func (d *dockerResolver) getManifest(method, manifestURL, authz string, auth registryAuth) (*http.Response, error) {
 	req, err := http.NewRequest(method, manifestURL, nil)
 	if err != nil {
 		return nil, err
@@ -290,22 +343,34 @@ func (d *dockerResolver) getManifest(method, manifestURL, token string) (*http.R
 	for _, a := range manifestAccept {
 		req.Header.Add("Accept", a)
 	}
-	if token != "" {
-		req.Header.Set("Authorization", bearerPrefix+token)
+	if authz != "" {
+		req.Header.Set("Authorization", authz)
 	}
-	return doWithRetry(d.client, req)
+	return doWithRetry(d.clientFor(auth), req)
 }
 
-// fetchChallengeToken obtains an anonymous token from the realm advertised in
-// a `Www-Authenticate: Bearer realm="...",service="...",scope="..."` header.
-func (d *dockerResolver) fetchChallengeToken(challenge string) (string, error) {
+// answerChallenge returns the Authorization header to retry a manifest
+// request with, from its `Www-Authenticate` challenge:
+//   - Basic: the registry itself checks the credentials (only possible when
+//     some are stored for it);
+//   - Bearer: a token from the advertised realm, requested with the stored
+//     credentials only if the realm may receive them (mayReceiveCredentials).
+//     Otherwise the token is requested anonymously and withheldFrom names the
+//     realm host, so that a later failure can explain why.
+func (d *dockerResolver) answerChallenge(challenge string, auth registryAuth) (authz, withheldFrom string, err error) {
+	if scheme, _, _ := strings.Cut(strings.TrimSpace(challenge), " "); strings.EqualFold(scheme, "Basic") {
+		if auth.cred == nil {
+			return "", "", fmt.Errorf("registry requires authentication")
+		}
+		return basicAuthHeader(auth.cred), "", nil
+	}
 	params, ok := parseBearerChallenge(challenge)
 	if !ok || params["realm"] == "" {
-		return "", fmt.Errorf("registry requires authentication")
+		return "", "", fmt.Errorf("registry requires authentication")
 	}
 	u, err := url.Parse(params["realm"])
 	if err != nil {
-		return "", fmt.Errorf("invalid auth realm: %w", err)
+		return "", "", fmt.Errorf("invalid auth realm: %w", err)
 	}
 	q := u.Query()
 	for _, k := range []string{"service", "scope"} {
@@ -314,7 +379,17 @@ func (d *dockerResolver) fetchChallengeToken(challenge string) (string, error) {
 		}
 	}
 	u.RawQuery = q.Encode()
-	return d.requestToken(u.String())
+
+	tokenAuth := auth
+	if auth.cred != nil && (u.Scheme != "https" || !mayReceiveCredentials(auth.host, u.Host)) {
+		tokenAuth = registryAuth{host: auth.host}
+		withheldFrom = u.Host
+	}
+	token, err := d.requestToken(u.String(), tokenAuth)
+	if err != nil || token == "" {
+		return "", withheldFrom, err
+	}
+	return bearerPrefix + token, withheldFrom, nil
 }
 
 // parseBearerChallenge parses the parameters of a Bearer Www-Authenticate header.
@@ -345,8 +420,9 @@ func parseBearerChallenge(h string) (map[string]string, bool) {
 	return params, true
 }
 
-// fetchAuthToken gets an anonymous Bearer token from the registry's auth service.
-func (d *dockerResolver) fetchAuthToken(registryHost, repoPath string) (string, error) {
+// fetchAuthToken gets a Bearer token from the registry's auth service, with
+// the registry's credentials when there are some.
+func (d *dockerResolver) fetchAuthToken(registryHost, repoPath string, auth registryAuth) (string, error) {
 	// Determine auth URL based on registry
 	var authURL string
 	switch registryHost {
@@ -359,16 +435,25 @@ func (d *dockerResolver) fetchAuthToken(registryHost, repoPath string) (string, 
 		authURL = fmt.Sprintf(genericAuthURL, registryHost, repoPath, registryHost)
 	}
 
-	return d.requestToken(authURL)
+	return d.requestToken(authURL, auth)
 }
 
-// requestToken performs an anonymous GET on a registry token endpoint.
-func (d *dockerResolver) requestToken(authURL string) (string, error) {
+// requestToken performs a GET on a registry token endpoint. Credentials are
+// attached only over HTTPS and to a host allowed to receive them; otherwise
+// the request is anonymous.
+func (d *dockerResolver) requestToken(authURL string, auth registryAuth) (string, error) {
 	authReq, err := http.NewRequest("GET", authURL, nil)
 	if err != nil {
 		return "", err
 	}
-	resp, err := doWithRetry(d.client, authReq)
+	if auth.cred != nil {
+		if authReq.URL.Scheme == "https" && mayReceiveCredentials(auth.host, authReq.URL.Host) {
+			authReq.Header.Set("Authorization", basicAuthHeader(auth.cred))
+		} else {
+			auth = registryAuth{host: auth.host}
+		}
+	}
+	resp, err := doWithRetry(d.clientFor(auth), authReq)
 	if err != nil {
 		return "", err
 	}

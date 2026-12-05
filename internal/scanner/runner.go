@@ -48,6 +48,12 @@ func Run(cfg Config) error {
 		providers.NewTerraformResolver(cfg.GitHubToken, cfg.GitLabHost, cfg.GitLabToken, cfg.ForgejoHost, cfg.ForgejoToken),
 	}
 
+	if cfg.RegistryAuth {
+		if err := useRegistryCredentials(providerList); err != nil {
+			return err
+		}
+	}
+
 	files, err := findWorkflowFiles(cfg.Path, providerList, cfg.Exclude)
 	if err != nil {
 		return fmt.Errorf("scanning path: %w", err)
@@ -154,6 +160,27 @@ func Run(cfg Config) error {
 
 	if cfg.Check {
 		return checkResult(len(changes), len(allWarnings), fileErrors)
+	}
+	return nil
+}
+
+// useRegistryCredentials loads the Docker CLI credentials and hands them to
+// every provider that resolves image references.
+func useRegistryCredentials(providerList []contract.Provider) error {
+	path, err := providers.DefaultDockerConfigPath()
+	if err != nil {
+		return fmt.Errorf("registry auth: %w", err)
+	}
+	creds, err := providers.LoadRegistryCredentials(path)
+	if err != nil {
+		return fmt.Errorf("registry auth: %w", err)
+	}
+	for _, p := range providerList {
+		if u, ok := p.(interface {
+			UseRegistryCredentials(*providers.RegistryCredentials)
+		}); ok {
+			u.UseRegistryCredentials(creds)
+		}
 	}
 	return nil
 }

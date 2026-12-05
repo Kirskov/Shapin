@@ -180,3 +180,21 @@ func TestUsageDoesNotLeakTokens(t *testing.T) {
 		t.Error("the -v alias must not be listed")
 	}
 }
+
+// --registry-auth is command line only: a .shapin.json committed in a scanned
+// repository must not be able to make Shapin use the user's credentials.
+func TestRegistryAuthIsCommandLineOnly(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(".shapin.json", []byte(`{"registry-auth":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cfg, _, err := parseConfig(nil, &stderr, env(nil))
+	if err != nil || cfg.RegistryAuth {
+		t.Fatalf("config file enabled registry auth: err=%v cfg=%+v", err, cfg)
+	}
+	cfg, _, err = parseConfig([]string{"--registry-auth"}, &stderr, env(nil))
+	if err != nil || !cfg.RegistryAuth {
+		t.Fatalf("--registry-auth not applied: err=%v cfg=%+v", err, cfg)
+	}
+}

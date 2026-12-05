@@ -138,6 +138,10 @@ A malicious `--path` argument or symlink could cause reads or writes outside the
 
 API tokens passed via flags or `.shapin.json` could be leaked via logs or output. Tokens are never included in error messages, diffs, or SARIF output. In CI, tokens should be passed via environment variables sourced from secrets. gosec scans for hardcoded credentials on every commit.
 
+**T3b — Registry credential leakage** (high impact, low likelihood)
+
+With `--registry-auth`, Docker CLI credentials could be sent to the wrong host, for example by an image reference or a registry `Www-Authenticate` challenge pointing elsewhere. Mitigated by binding each credential to the exact registry host (port included) it was saved for, sending it to a token service only on the same host or a well-known pair (Docker Hub, GitLab.com), using HTTPS only, never following redirects on credentialed requests, and never including credentials in errors. Credential helpers are restricted to `docker-credential-<name>` binaries on `PATH` with a validated name and a timeout. The flag is off by default and cannot be enabled from `.shapin.json`, so a scanned repository cannot opt you in.
+
 **T4 — Regex denial of service** (low impact, very low likelihood)
 
 Go's `regexp` package uses a linear-time RE2 engine — catastrophic backtracking is not possible by design.
@@ -176,6 +180,6 @@ Mitigated by cosign-signed release binaries, SLSA provenance attestations, publi
 
 ### Out of scope
 
-- Private registry credential storage — users are responsible for secure token handling.
+- Registry credential storage — Shapin only reads the Docker CLI configuration and credential helpers; securing them is the user's responsibility.
 - Correctness of upstream APIs — Shapin trusts that registries and VCS APIs return accurate data.
 - Continuous post-pin monitoring — drift detection covers tag movement, not SHA-level tampering after pinning.
