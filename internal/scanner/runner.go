@@ -145,7 +145,7 @@ func Run(cfg Config) error {
 		case cfg.DryRun && anyChanged:
 			fmt.Fprintln(out, "\n(dry-run) No files were modified.")
 		case !anyChanged:
-			fmt.Fprintln(out, nothingToDoMessage(cfg.PinActions, cfg.PinImages))
+			fmt.Fprintln(out, noChangeMessage(cfg.PinActions, cfg.PinImages, fileErrors, len(allWarnings)))
 		}
 	}
 	if renderErr != nil {
@@ -198,6 +198,19 @@ func printWarnings(warnings []fileWarning) {
 type fileWarning struct {
 	file string
 	msg  string
+}
+
+// noChangeMessage explains why no file was changed. Failures come first: a
+// file that could not be processed, or a ref that could not be resolved, is
+// not "already pinned".
+func noChangeMessage(pinActions, pinImages bool, fileErrors, warnings int) string {
+	switch {
+	case fileErrors > 0:
+		return fmt.Sprintf("No changes — %d file(s) could not be processed (see the warn: lines above).", fileErrors)
+	case warnings > 0:
+		return fmt.Sprintf("No changes — %d warning(s) to review (see below).", warnings)
+	}
+	return nothingToDoMessage(pinActions, pinImages)
 }
 
 func nothingToDoMessage(pinActions, pinImages bool) string {

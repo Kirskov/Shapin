@@ -485,3 +485,20 @@ func TestRunSARIF(t *testing.T) {
 	}
 	_ = fc
 }
+
+func TestNoChangeMessage(t *testing.T) {
+	cases := []struct {
+		fileErrors, warnings int
+		want                 string
+	}{
+		{0, 0, "Everything already pinned"},
+		{2, 0, "2 file(s) could not be processed"},
+		{0, 3, "3 warning(s) to review"},
+		{1, 3, "1 file(s) could not be processed"},
+	}
+	for _, c := range cases {
+		if msg := noChangeMessage(true, true, c.fileErrors, c.warnings); !strings.Contains(msg, c.want) {
+			t.Errorf("noChangeMessage(%d, %d) = %q, want substring %q", c.fileErrors, c.warnings, msg, c.want)
+		}
+	}
+}
