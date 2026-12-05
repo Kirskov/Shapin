@@ -1,0 +1,22 @@
+# Shapin example — Gitea Actions. Short refs are resolved on github.com, where
+# Gitea downloads them by default (DEFAULT_ACTIONS_URL = github); use
+# --gitea-actions-url for an instance set to "self".
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: node:20.11.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5.0.0
+      - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608 # v4.1.0
+      - uses: ./.gitea/actions/setup        # local action: left as is
+      - uses: https://gitea.com/actions/checkout@v4   # full URL: left as is
+
+  old-image:
+    runs-on: ubuntu-latest
+    container:
+      image: node@sha256:7bf4a586b423aac858176b3f683e35f08575c84500fbcfd1d433ad8568972ec6 # node:20.11.0
+    steps:
+      - run: node --version

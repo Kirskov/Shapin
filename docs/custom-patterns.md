@@ -2,7 +2,7 @@
 
 Two `.shapin.json` settings extend what Shapin scans.
 
-**`custom-files`** reads files outside the standard locations with a built-in format. `as` is one of `github`, `gitlab`, `forgejo`, `circleci`, `bitbucket`, `woodpecker`, `dockerfile`, `compose`, `terraform`.
+**`custom-files`** reads files outside the standard locations with a built-in format. `as` is one of `github`, `gitlab`, `forgejo`, `gitea`, `circleci`, `bitbucket`, `woodpecker`, `dockerfile`, `compose`, `terraform`.
 
 ```json
 {

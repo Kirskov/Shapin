@@ -12,21 +12,23 @@ const defaultConfigFile = ".shapin.json"
 // ConfigFile is the structure of a .shapin.json config file.
 // All fields are optional; CLI flags take precedence over file values.
 type ConfigFile struct {
-	Path           *string           `json:"path"`
-	DryRun         *bool             `json:"dry-run"`
-	Check          *bool             `json:"check"`
-	Verbose        *bool             `json:"verbose"`
-	GitHubToken    *string           `json:"github-token"`
-	GitLabToken    *string           `json:"gitlab-token"`
-	GitLabHost     *string           `json:"gitlab-host"`
-	ForgejoHost    *string           `json:"forgejo-host"`
-	ForgejoToken   *string           `json:"forgejo-token"`
-	PinActions     *bool             `json:"pin-refs"`
-	PinImages      *bool             `json:"pin-images"`
-	Exclude        []string          `json:"exclude"`
-	TagMappings    map[string]string `json:"tag-mappings"`
-	CustomFiles    []CustomFile      `json:"custom-files"`
-	CustomPatterns []CustomPattern   `json:"custom-patterns"`
+	Path            *string           `json:"path"`
+	DryRun          *bool             `json:"dry-run"`
+	Check           *bool             `json:"check"`
+	Verbose         *bool             `json:"verbose"`
+	GitHubToken     *string           `json:"github-token"`
+	GitLabToken     *string           `json:"gitlab-token"`
+	GitLabHost      *string           `json:"gitlab-host"`
+	ForgejoHost     *string           `json:"forgejo-host"`
+	ForgejoToken    *string           `json:"forgejo-token"`
+	GiteaActionsURL *string           `json:"gitea-actions-url"`
+	GiteaToken      *string           `json:"gitea-token"`
+	PinActions      *bool             `json:"pin-refs"`
+	PinImages       *bool             `json:"pin-images"`
+	Exclude         []string          `json:"exclude"`
+	TagMappings     map[string]string `json:"tag-mappings"`
+	CustomFiles     []CustomFile      `json:"custom-files"`
+	CustomPatterns  []CustomPattern   `json:"custom-patterns"`
 }
 
 // LoadConfigFile reads a .shapin.json file from the given path.
@@ -70,6 +72,8 @@ func (f *ConfigFile) ApplyTo(cfg *Config, set map[string]bool) {
 	applyString(f.GitLabHost, &cfg.GitLabHost, set["gitlab-host"])
 	applyString(f.ForgejoHost, &cfg.ForgejoHost, set["forgejo-host"])
 	applyString(f.ForgejoToken, &cfg.ForgejoToken, set["forgejo-token"])
+	applyString(f.GiteaActionsURL, &cfg.GiteaActionsURL, set["gitea-actions-url"])
+	applyString(f.GiteaToken, &cfg.GiteaToken, set["gitea-token"])
 	applyBool(f.PinActions, &cfg.PinActions, set["pin-refs"])
 	applyBool(f.PinImages, &cfg.PinImages, set["pin-images"])
 	if len(f.Exclude) > 0 && !set["exclude"] {

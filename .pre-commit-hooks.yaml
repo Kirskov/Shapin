@@ -11,6 +11,7 @@
     (?x)^(
       \.github/workflows/.*\.ya?ml|
       \.forgejo/workflows/.*\.ya?ml|
+      \.gitea/workflows/.*\.ya?ml|
       (.*/)?action\.ya?ml|
       (.*/)?\.gitlab-ci(-[^/]*)?\.ya?ml|
       (.*/)?\.gitlab/.*\.ya?ml|

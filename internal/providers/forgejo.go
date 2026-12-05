@@ -19,6 +19,13 @@ type forgejoResolver struct {
 	client *http.Client
 	cache  *syncCache
 	docker *dockerResolver
+
+	// Set when the resolver serves Gitea Actions on a Gitea/Forgejo
+	// instance: provider name, file matcher, and no code.forgejo.org
+	// fallback (the runner only downloads from the configured instance).
+	name       string
+	match      func(relPath string) bool
+	noFallback bool
 }
 
 func NewForgejoResolver(host, token string) *forgejoResolver {
@@ -35,9 +42,17 @@ func NewForgejoResolver(host, token string) *forgejoResolver {
 	}
 }
 
-func (r *forgejoResolver) Name() string { return "Forgejo Actions" }
+func (r *forgejoResolver) Name() string {
+	if r.name != "" {
+		return r.name
+	}
+	return "Forgejo Actions"
+}
 
 func (r *forgejoResolver) IsMatch(relPath string) bool {
+	if r.match != nil {
+		return r.match(relPath)
+	}
 	dir := slashDir(relPath)
 	return (dir == forgejoWorkflowsDir || strings.HasPrefix(dir, forgejoWorkflowsDir+"/")) &&
 		isYAML(slashBase(relPath))
@@ -69,7 +84,7 @@ func (r *forgejoResolver) warnIfDrifted(content string, warns *[]string) {
 }
 
 func (r *forgejoResolver) pinActions(content string) (string, error) {
-	return (&actionPinner{name: "Forgejo", cache: r.cache, resolve: r.fetchSHA}).pin(content)
+	return (&actionPinner{name: strings.TrimSuffix(r.Name(), " Actions"), cache: r.cache, resolve: r.fetchSHA}).pin(content)
 }
 
 // fetchSHA tries the configured host first, then falls back to data.forgejo.org
@@ -86,7 +101,7 @@ func (r *forgejoResolver) fetchSHAUnchecked(repo, ref string) (string, error) {
 		return sha, nil
 	}
 	// Fall back to the Forgejo actions registry for community actions.
-	if r.host != forgejoActionsHost {
+	if r.host != forgejoActionsHost && !r.noFallback {
 		if sha, err2 := r.fetchTagSHA(forgejoActionsHost, repo, ref); err2 == nil {
 			return sha, nil
 		}

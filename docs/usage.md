@@ -86,6 +86,8 @@ Then rerun `shapin --path .` to resolve the new digest.
 | `--gitlab-host` | `https://gitlab.com` | GitLab instance URL |
 | `--forgejo-host` | `https://codeberg.org` | Forgejo instance URL |
 | `--forgejo-token` | `$FORGEJO_TOKEN` | Forgejo API token |
+| `--gitea-actions-url` | `https://github.com` | Where Gitea downloads short action refs: its `DEFAULT_ACTIONS_URL`, or the instance URL when set to `self` (see [Gitea Actions](providers.md#gitea-actions)) |
+| `--gitea-token` | `$GITEA_TOKEN` | Gitea API token, sent only to `--gitea-actions-url` |
 | `--output` | — | Write output to a file instead of stdout |
 | `--format` | `text` | Output format: `text`, `json`, or `sarif` |
 

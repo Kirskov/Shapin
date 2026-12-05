@@ -13,6 +13,7 @@ User
              ├─▶ Provider (GitHub Actions)  ─▶ GitHub API
              ├─▶ Provider (GitLab CI)       ─▶ GitLab API + Registry API
              ├─▶ Provider (Forgejo)         ─▶ Forgejo API
+             ├─▶ Provider (Gitea)           ─▶ GitHub API, or Gitea API (--gitea-actions-url)
              ├─▶ Provider (CircleCI)        ─▶ Registry API
              ├─▶ Provider (Bitbucket)       ─▶ Registry API
              ├─▶ Provider (Woodpecker)      ─▶ Registry API
@@ -76,6 +77,7 @@ The Scanner runs up to 8 file-processing goroutines concurrently. Each Provider 
 | GitHub Actions | `api.github.com` | Optional `--github-token` (Bearer) |
 | GitLab CI | Configurable host (default `gitlab.com`) | Optional `--gitlab-token` (`PRIVATE-TOKEN` header) |
 | Forgejo | Configurable host, falls back to `code.forgejo.org` | Optional `--forgejo-token` (Bearer), sent to the configured host only |
+| Gitea | `api.github.com` by default (Gitea's `DEFAULT_ACTIONS_URL`); with `--gitea-actions-url`, that instance's API, no fallback | `--github-token` by default; otherwise optional `--gitea-token` (Bearer), sent to that host only |
 | All image providers | Docker Registry HTTP API v2 | Anonymous by default; with `--registry-auth`, Docker CLI credentials sent only to their own registry (or its same-host / well-known token service), over HTTPS, never on redirects — see `registry_auth.go` |
 | Terraform | Git smart HTTP `info/refs` on the module's host | Optional basic auth with the GitHub / GitLab / Forgejo token, only for that token's own host |
 
@@ -118,6 +120,8 @@ All CLI flags can be persisted in a `.shapin.json` file at the scan root. CLI fl
   "gitlab-token": "...",
   "forgejo-host": "https://forgejo.example.com",
   "forgejo-token": "...",
+  "gitea-actions-url": "https://gitea.example.com",
+  "gitea-token": "...",
   "tag-mappings": { "MY_TOOL": "myorg/mytool" }
 }
 ```
