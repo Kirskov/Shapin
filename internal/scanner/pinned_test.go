@@ -107,3 +107,27 @@ func TestRunVerbose(t *testing.T) {
 		t.Error("nothing must be printed when no ref is pinned")
 	}
 }
+
+func TestChangeLabel(t *testing.T) {
+	sha1 := strings.Repeat("a", 40)
+	sha2 := strings.Repeat("b", 40)
+	dig1 := "sha256:" + strings.Repeat("1", 64)
+	dig2 := "sha256:" + strings.Repeat("2", 64)
+	cases := []struct {
+		name, original, updated, want string
+	}{
+		{"pin action", "- uses: a/b@v4\n", "- uses: a/b@" + sha1 + " # v4\n", "pinned"},
+		{"update action", "- uses: a/b@" + sha1 + " # v4.1\n", "- uses: a/b@" + sha2 + " # v4.2\n", "updated"},
+		{"both", "- uses: a/b@v4\n- uses: c/d@" + sha1 + " # v1.0\n",
+			"- uses: a/b@" + sha1 + " # v4\n- uses: c/d@" + sha2 + " # v1.1\n", "pinned, updated"},
+		{"pin Dockerfile", "FROM node:22\n", "# node:22\nFROM node@" + dig1 + "\n", "pinned"},
+		{"update Dockerfile", "# node:22\nFROM node@" + dig1 + "\n", "# node:24\nFROM node@" + dig2 + "\n", "updated"},
+		{"update Terraform", `source = "git::https://h/r.git?ref=` + sha1 + `" # v1.0.0`,
+			`source = "git::https://h/r.git?ref=` + sha2 + `" # v1.1.0`, "updated"},
+	}
+	for _, c := range cases {
+		if got := changeLabel(c.original, c.updated); got != c.want {
+			t.Errorf("%s: changeLabel = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
