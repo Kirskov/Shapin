@@ -4,6 +4,7 @@ package scanner
 type Config struct {
 	Path         string
 	DryRun       bool
+	Check        bool // never write; Run returns ErrCheckFailed unless everything is pinned
 	GitHubToken  string
 	GitLabToken  string
 	GitLabHost   string

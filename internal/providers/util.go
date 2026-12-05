@@ -292,6 +292,19 @@ func warnDrift(kind, ref, tag, pinnedSHA, currentSHA string, warns *[]string) {
 		Ansi(AnsiBold), Ansi(AnsiYellow), ref, tag, kind, Ansi(AnsiReset), pinnedSHA, currentSHA))
 }
 
+// tagOnlyActions lists repositories whose actions/reusable workflows must be
+// referenced by their semver tag and break when pinned to a commit SHA.
+// slsa-github-generator uses the ref to fetch and verify its own builder;
+// OpenSSF Scorecard's Pinned-Dependencies check exempts it for this reason.
+var tagOnlyActions = map[string]bool{
+	"slsa-framework/slsa-github-generator": true,
+}
+
+// isTagOnlyAction reports whether repoPath ("owner/repo") must keep a tag ref.
+func isTagOnlyAction(repoPath string) bool {
+	return tagOnlyActions[strings.ToLower(repoPath)]
+}
+
 // actionPinner pins `uses: owner/repo@tag` refs to their SHAs using a shared cache.
 // It is used by both the GitHub and Forgejo resolvers which share the same regex and
 // output format, differing only in their fetch function and error prefix.
@@ -308,7 +321,7 @@ func (ap *actionPinner) pin(content string) (string, error) {
 			return "", false
 		}
 		prefix, action, ref := parts[1], parts[2], parts[3]
-		if isSHA(ref) {
+		if isSHA(ref) || isTagOnlyAction(actionRepoPath(action)) {
 			return "", false
 		}
 		if isUnstableBranch(ref) {

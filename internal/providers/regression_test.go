@@ -155,3 +155,21 @@ func TestGitHubRejectsLookalikeTagObjectHost(t *testing.T) {
 		t.Error("expected look-alike tag object URL to be rejected")
 	}
 }
+
+// slsa-github-generator breaks when pinned to a SHA: it must keep its tag.
+func TestActionPinnerSkipsTagOnlyActions(t *testing.T) {
+	called := false
+	ap := &actionPinner{name: "GitHub", cache: newSyncCachePtr(), resolve: func(repo, ref string) (string, error) {
+		called = true
+		return testFakeSHA, nil
+	}}
+	content := "    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0\n" +
+		"    uses: SLSA-Framework/slsa-github-generator/.github/workflows/builder_go_slsa3.yml@v2.1.0\n"
+	got, err := ap.pin(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != content || called {
+		t.Errorf("tag-only action must not be resolved or rewritten, got:\n%s", got)
+	}
+}

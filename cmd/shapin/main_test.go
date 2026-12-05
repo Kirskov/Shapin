@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,5 +62,27 @@ func TestMainUsageDoesNotLeakTokens(t *testing.T) {
 	out, _ := cmd.CombinedOutput()
 	if strings.Contains(string(out), secret) {
 		t.Errorf("usage output leaks token:\n%s", out)
+	}
+}
+
+func TestMainCheckExitCode(t *testing.T) {
+	bin := buildBinary(t)
+
+	clean := t.TempDir()
+	if out, err := exec.Command(bin, "--check", "--path", clean).CombinedOutput(); err != nil {
+		t.Fatalf("--check on a clean tree should exit 0: %v\n%s", err, out)
+	}
+
+	dirty := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dirty, "compose.yml"), []byte("services:\n  web:\n    image: nginx:latest\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(bin, "--check", "--path", dirty).CombinedOutput()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+		t.Fatalf("--check with a latest tag should exit 1, got %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "check failed") {
+		t.Errorf("expected a check failure message, got:\n%s", out)
 	}
 }

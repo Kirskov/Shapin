@@ -63,7 +63,11 @@ func (r *dockerfileResolver) pinFrom(content string, warns *[]string) string {
 		}
 		prefix, image, tag, trailing := parts[1], parts[2], parts[3], parts[4]
 
-		if isSHA(tag) || tag == "latest" {
+		if isSHA(tag) {
+			return match
+		}
+		if tag == "latest" {
+			*warns = append(*warns, fmt.Sprintf("Dockerfile FROM %s:%s: avoid 'latest' — pin to an explicit tag", image, tag))
 			return match
 		}
 		digest, err := r.docker.cache.getOrSet(image+":"+tag, func() (string, error) {

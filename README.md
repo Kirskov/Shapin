@@ -41,6 +41,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
 - [Usage](#usage)
 - [Upgrading pinned refs](#upgrading-pinned-refs)
 - [Flags](#flags)
+- [CI check mode](#ci-check-mode)
 - [Output formats](#output-formats)
 - [Config file](#config-file)
 - [Providers](#providers)
@@ -278,6 +279,7 @@ Then rerun `shapin --path .` to resolve the new digest.
 |---|---|---|
 | `--path` | `.` | Path to the project to scan |
 | `--dry-run` | `true` | Show diff without writing files |
+| `--check` | `false` | CI mode: never write files, exit `1` if any ref is unpinned, has drifted or cannot be verified |
 | `--pin-refs` | `true` | Pin `uses:`, `component:` and Terraform module `?ref=` refs to SHAs |
 | `--pin-images` | `true` | Pin Docker `image:` tags to digests |
 | `--exclude` | — | Comma-separated glob patterns of files to skip |
@@ -293,6 +295,31 @@ Then rerun `shapin --path .` to resolve the new digest.
 Tokens can also be set via environment variables `GITHUB_TOKEN` and `GITLAB_TOKEN`.
 
 Warnings (drift, branch refs, resolution failures) are always written to stderr, so they never pollute `--output` or piped output.
+
+## CI check mode
+
+`--check` turns Shapin into a CI gate: it never modifies files and exits with code `1` when the repository is not fully pinned, so a pull request that adds `uses: actions/checkout@v4` or `image: node:22` fails.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Every ref is pinned and none has drifted |
+| `1` | At least one ref would be pinned, a warning was reported (drift, `latest` tag, ref that cannot be resolved), a file could not be processed, or Shapin itself failed |
+
+A warning fails the check on purpose: a ref that cannot be resolved (network error, missing tag) cannot be verified as pinned.
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+- name: Check that every ref is pinned
+  env:
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  run: |
+    docker run --rm -v "$PWD:/repo" -e GITHUB_TOKEN \
+      ghcr.io/kirskov/shapin@sha256:1d879bd138bb09c4171cf6d52fba99aaa39314cd259c552c21163ba430c0045d \
+      --path /repo --check
+```
+
+`--check` works with every output format: combine it with `--format sarif` to get annotations and a failing job in one run (upload the SARIF file in a step with `if: always()`).
 
 ## Output formats
 
@@ -354,6 +381,8 @@ Pins `uses: owner/repo@tag` refs to their commit SHA. Works anonymously, but `--
 ```
 
 Already-pinned refs (`@sha # tag`) are checked for drift — a warning is printed if the tag has been moved to a different commit.
+
+`slsa-framework/slsa-github-generator` is intentionally left on its tag: it must be referenced as `@vX.Y.Z` and fails when pinned to a SHA (OpenSSF Scorecard exempts it for the same reason).
 
 **Branch ref warning:**
 If a ref points to a well-known branch name (`main`, `master`, `develop`, `development`) or a common branch prefix (`feat/`, `fix/`, `bug/`, `hotfix/`, `feature/`, `bugfix/`, `release/`), a red warning is printed — the pinned SHA will become stale as the branch moves forward. Use a tag instead.
