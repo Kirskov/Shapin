@@ -42,6 +42,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
 - [Upgrading pinned refs](#upgrading-pinned-refs)
 - [Flags](#flags)
 - [CI check mode](#ci-check-mode)
+  - [GitHub Action](#github-action)
 - [Output formats](#output-formats)
 - [Config file](#config-file)
 - [Providers](#providers)
@@ -320,6 +321,41 @@ A warning fails the check on purpose: a ref that cannot be resolved (network err
 ```
 
 `--check` works with every output format: combine it with `--format sarif` to get annotations and a failing job in one run (upload the SARIF file in a step with `if: always()`).
+
+### GitHub Action
+
+The repository is also a GitHub Action. It builds Shapin from the action's own source, so pinning the action to a commit SHA pins the exact code that runs (no binary is downloaded). It uses `actions/setup-go`, which puts Go on the `PATH` for the following steps of the job.
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+- uses: Kirskov/Shapin@<commit-sha> # v1.9.0
+```
+
+| Input | Default | Description |
+|---|---|---|
+| `mode` | `check` | `check`: never write, fail if a ref is unpinned, has drifted or cannot be verified. `dry-run`: print the changes without failing. `write`: pin the files in place. |
+| `path` | `.` | Path to scan, relative to the workspace |
+| `format` | `text` | `text`, `json` or `sarif` |
+| `output` | | Write the report to this file instead of the log |
+| `args` | | Extra flags, separated by spaces (e.g. `--pin-images=false`) |
+| `github-token` | `${{ github.token }}` | Sent only to github.com |
+| `gitlab-token` | | Sent only to `--gitlab-host` |
+| `forgejo-token` | | Sent only to `--forgejo-host` |
+
+Annotations and a failing job in one run:
+
+```yaml
+- uses: Kirskov/Shapin@<commit-sha> # v1.9.0
+  with:
+    format: sarif
+    output: shapin.sarif
+
+- uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+  if: always()
+  with:
+    sarif_file: shapin.sarif
+```
 
 ## Output formats
 
