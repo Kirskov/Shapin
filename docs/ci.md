@@ -19,7 +19,7 @@ A warning fails the check on purpose: a ref that cannot be resolved (network err
     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   run: |
     docker run --rm -v "$PWD:/repo" -e GITHUB_TOKEN \
-      ghcr.io/kirskov/shapin@sha256:2ce2e2c75345fd4dc46a61068d6ef3ce24e5af5e33996f5518f200551122ae0c \
+      ghcr.io/kirskov/shapin@sha256:b34b85f9d3c2855f479df520f74cd9c51c5a0ac3ba01c2cc3573c96da2677632 \
       --path /repo --check
 ```
 
@@ -32,7 +32,7 @@ The repository is also a GitHub Action. It builds Shapin from the action's own s
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-- uses: Kirskov/Shapin@4e59bb4753347c8c6b556dcfe2811c5e1161c13a # v1.9.0
+- uses: Kirskov/Shapin@215f0ea876b34174357e36f607e37ccbfdf4ea0a # v1.10.0
 ```
 
 | Input | Default | Description |
@@ -49,7 +49,7 @@ The repository is also a GitHub Action. It builds Shapin from the action's own s
 Annotations and a failing job in one run:
 
 ```yaml
-- uses: Kirskov/Shapin@4e59bb4753347c8c6b556dcfe2811c5e1161c13a # v1.9.0
+- uses: Kirskov/Shapin@215f0ea876b34174357e36f607e37ccbfdf4ea0a # v1.10.0
   with:
     format: sarif
     output: shapin.sarif
@@ -67,7 +67,7 @@ Two [pre-commit](https://pre-commit.com) hooks are available. pre-commit builds 
 ```yaml
 repos:
   - repo: https://github.com/Kirskov/Shapin
-    rev: 4e59bb4753347c8c6b556dcfe2811c5e1161c13a # v1.9.0
+    rev: 215f0ea876b34174357e36f607e37ccbfdf4ea0a # v1.10.0
     hooks:
       - id: shapin        # fail the commit if a ref is not pinned (--check)
       # - id: shapin-pin  # or pin in place; review and stage the changes, then commit again
