@@ -618,7 +618,19 @@ FROM golang:1.27.4-alpine AS builder
 FROM golang@sha256:... AS builder
 ```
 
-`FROM scratch` is left untouched.
+`FROM scratch` is left untouched. Flags such as `--platform=$BUILDPLATFORM` are preserved, and the digest is the multi-arch index, valid on every platform.
+
+**Images from build args:** when the image or its tag comes from an `ARG` with a default value, the default is pinned:
+
+```dockerfile
+ARG GO_VERSION=1.27.4
+FROM golang:${GO_VERSION} AS builder
+# →
+ARG GO_VERSION=1.27.4@sha256:6c84d9...
+FROM golang:${GO_VERSION} AS builder
+```
+
+The `FROM` line expands to `golang:1.27.4@sha256:…`, and `--build-arg GO_VERSION=…` still overrides the whole value. `ARG BASE=alpine:3.20` used as `FROM ${BASE}` is pinned the same way. This is only done when the arg is used nowhere else than as that `FROM` reference — appending a digest would break `${GO_VERSION}-alpine` or `RUN echo $GO_VERSION` — otherwise a warning is printed.
 
 #### GitLab CI `spec: inputs:` defaults
 
@@ -696,7 +708,7 @@ API calls are automatically retried on HTTP 429 (rate limited) or 503 responses.
 
 - **Private Docker registries** — only public registries (Docker Hub, GHCR, Quay.io, etc.) are supported; registry access is always anonymous
 - **Registries with a port** — references such as `localhost:5000/app:1.0` are left untouched
-- **`FROM --platform=...`** — Dockerfile `FROM` lines with flags before the image are not pinned
+- **Build args combined with other text** — `FROM golang:${GO_VERSION}-alpine`, or a build arg also used outside `FROM`, cannot be pinned; a warning is printed
 - **Branch refs** — pinning `@main` resolves to the current HEAD SHA, which will become stale — use tags when possible
 - **Unknown GitLab CI variable prefixes** — component paths starting with `$SPLIT_GLOBAL_COMPONENT_ROOT` or similar custom variables cannot be resolved
 - **`parallel: matrix:` image arrays** — matrix values are CI variables resolved at runtime; Shapin cannot pin array entries like `IMAGE: [alpine:3.20, debian:12]`
