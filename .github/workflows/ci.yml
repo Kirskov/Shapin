@@ -21,8 +21,11 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Run tests
-        run: go test -coverprofile=coverage.out ./...
+      # -race enables the data race detector (the scanner processes files with
+      # 8 goroutines sharing provider caches). It needs cgo, which the
+      # GitHub-hosted runners provide.
+      - name: Run tests (with race detector)
+        run: go test -race -coverprofile=coverage.out ./...
 
       - name: Check coverage
         run: |
