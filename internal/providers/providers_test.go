@@ -281,6 +281,15 @@ func TestGitLabRepinsDigestKeyWithBareVersion(t *testing.T) {
 	// TF_DIGEST: "1.14.8" (bare version, not yet a digest) should be re-pinned
 	// to TF_DIGEST: "sha256:... # 1.14.8" — this is the upgrade workflow.
 	p := NewGitLabResolver(gitlabCom, "", nil)
+	// Fake Docker Hub: the test must not depend on the network.
+	p.docker.client = &http.Client{Transport: &hostMux{handlers: map[string]http.HandlerFunc{
+		"auth.docker.io": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"token":"t"}`))
+		},
+		"registry-1.docker.io": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set(dockerContentDigest, imageDigest("1.14.8"))
+		},
+	}}}
 	content := "  TF_DIGEST: \"1.14.8\"\n"
 	got, _, err := p.Resolve(content, false, true)
 	if err != nil {

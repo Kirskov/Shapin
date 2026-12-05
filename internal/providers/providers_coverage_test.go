@@ -383,6 +383,11 @@ func TestForgejoFetchTagSHANotFound(t *testing.T) {
 
 func TestGitLabWarnIfDriftedNoPanic(t *testing.T) {
 	r := NewGitLabResolver(testGitLabCom, "", nil)
+	// Never reach the real gitlab.com: a rate limit there (HTTP 429 with a
+	// long Retry-After) would stall the test for minutes.
+	r.client = &http.Client{Transport: &hostMux{handlers: map[string]http.HandlerFunc{
+		"gitlab.com": func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
+	}}}
 	content := "  - component: gitlab.com/group/project/name@abc1234def5678901234567890abcdef12345678 # v1.0.0\n"
 	var warns []string
 	r.warnIfDrifted(content, &warns)
