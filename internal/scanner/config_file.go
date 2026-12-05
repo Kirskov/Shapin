@@ -12,18 +12,20 @@ const defaultConfigFile = ".shapin.json"
 // ConfigFile is the structure of a .shapin.json config file.
 // All fields are optional; CLI flags take precedence over file values.
 type ConfigFile struct {
-	Path         *string           `json:"path"`
-	DryRun       *bool             `json:"dry-run"`
-	Check        *bool             `json:"check"`
-	GitHubToken  *string           `json:"github-token"`
-	GitLabToken  *string           `json:"gitlab-token"`
-	GitLabHost   *string           `json:"gitlab-host"`
-	ForgejoHost  *string           `json:"forgejo-host"`
-	ForgejoToken *string           `json:"forgejo-token"`
-	PinActions   *bool             `json:"pin-refs"`
-	PinImages    *bool             `json:"pin-images"`
-	Exclude      []string          `json:"exclude"`
-	TagMappings  map[string]string `json:"tag-mappings"`
+	Path           *string           `json:"path"`
+	DryRun         *bool             `json:"dry-run"`
+	Check          *bool             `json:"check"`
+	GitHubToken    *string           `json:"github-token"`
+	GitLabToken    *string           `json:"gitlab-token"`
+	GitLabHost     *string           `json:"gitlab-host"`
+	ForgejoHost    *string           `json:"forgejo-host"`
+	ForgejoToken   *string           `json:"forgejo-token"`
+	PinActions     *bool             `json:"pin-refs"`
+	PinImages      *bool             `json:"pin-images"`
+	Exclude        []string          `json:"exclude"`
+	TagMappings    map[string]string `json:"tag-mappings"`
+	CustomFiles    []CustomFile      `json:"custom-files"`
+	CustomPatterns []CustomPattern   `json:"custom-patterns"`
 }
 
 // LoadConfigFile reads a .shapin.json file from the given path.
@@ -74,6 +76,8 @@ func (f *ConfigFile) ApplyTo(cfg *Config, set map[string]bool) {
 	if len(f.TagMappings) > 0 {
 		cfg.TagMappings = f.TagMappings
 	}
+	cfg.CustomFiles = append(cfg.CustomFiles, f.CustomFiles...)
+	cfg.CustomPatterns = append(cfg.CustomPatterns, f.CustomPatterns...)
 }
 
 func applyString(src *string, dst *string, explicit bool) {
