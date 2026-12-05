@@ -33,7 +33,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
 |---|---|
 | [Installation](docs/installation.md) | One-liner, manual download, Docker, verifying signatures and SLSA provenance, building from source |
 | [Usage](docs/usage.md) | Command examples, upgrading pinned refs, flags, output formats (JSON, SARIF), config file |
-| [Updating pinned refs](docs/updates.md) | Opt-in updates to newer tags: `patch`/`minor`/`major` levels, cooldown, excluded dependencies |
+| [Updating pinned refs](docs/updates.md) | Opt-in updates of pinned refs and images to newer tags: `patch`/`minor`/`major` levels, cooldown, excluded dependencies, `--fail-on-update` in CI |
 | [CI integration](docs/ci.md) | `--check` mode and exit codes, GitHub Action, pre-commit hooks |
 | [Providers](docs/providers.md) | Supported files and what is pinned for GitHub Actions, GitLab CI, Forgejo, Gitea, CircleCI, Bitbucket, Woodpecker, Dockerfile, Compose, Terraform |
 | [Custom files and patterns](docs/custom-patterns.md) | Scan your own files and pin images found by your own regexes |
@@ -63,7 +63,7 @@ Project: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Governan
 | GitLab `services:` (bare) | `- postgres:15` | `- postgres@sha256:abc123... # postgres:15` |
 | GitLab `services:` (map) | `- name: redis:7` | `- name: redis@sha256:def456... # redis:7` |
 
-Already-pinned refs and digests are left untouched. Every provider checks pinned SHAs against their current tag — a warning is printed if the tag has been moved to a different commit (drift detection). Using `latest` as a tag also prints a warning.
+Already-pinned refs and digests are left untouched, unless you opt in to moving them to newer releases with `--update` (see [Updating pinned refs](docs/updates.md)). Every provider checks pinned SHAs against their current tag — a warning is printed if the tag has been moved to a different commit (drift detection). Using `latest` as a tag also prints a warning.
 
 See [Providers](docs/providers.md) for every supported file and reference type.
 

@@ -48,6 +48,7 @@ User
    - Image refs (`image: name:tag`, `FROM name:tag`) → resolved via the Docker Registry API to a content digest.
    - GitLab `spec: inputs:` defaults → the nested `default:` version is pinned and the `description:` field updated.
    - Already-pinned refs are checked for drift and a warning is emitted if the tag has moved.
+   - With an update policy (`--update`, off by default), pinned refs and images are moved to the newest tag allowed by the level, cooldown and ignore list (`update.go`, `update_sources.go`, `update_images.go`). `--check` skips this step unless `--fail-on-update` is set.
    - Some providers insert lines (e.g. the Dockerfile provider inserts a `# image:tag` comment above `FROM`).
 7. If content changed, the Scanner computes an LCS-based diff and writes the updated file (or prints the diff in dry-run mode).
 8. Results are reported in text, JSON, or SARIF format.
@@ -80,6 +81,8 @@ The Scanner runs up to 8 file-processing goroutines concurrently. Each Provider 
 | Gitea | `api.github.com` by default (Gitea's `DEFAULT_ACTIONS_URL`); with `--gitea-actions-url`, that instance's API, no fallback | `--github-token` by default; otherwise optional `--gitea-token` (Bearer), sent to that host only |
 | All image providers | Docker Registry HTTP API v2 | Anonymous by default; with `--registry-auth`, Docker CLI credentials sent only to their own registry (or its same-host / well-known token service), over HTTPS, never on redirects — see `registry_auth.go` |
 | Terraform | Git smart HTTP `info/refs` on the module's host | Optional basic auth with the GitHub / GitLab / Forgejo token, only for that token's own host |
+
+For `--update`, tags are listed with the same hosts and credentials: the GitHub, Forgejo/Gitea and GitLab tag APIs (plus GitHub's commits API for commit dates when a cooldown is set), the registry `tags/list` endpoint (pagination is only followed on the same registry), and Git `info/refs` for Terraform. Listings are cached once per dependency per run.
 
 All HTTP calls go through `doWithRetry`, which honours `Retry-After` and `X-RateLimit-Reset` headers and retries up to 3 times on HTTP 429 or 503.
 
@@ -122,6 +125,9 @@ All CLI flags can be persisted in a `.shapin.json` file at the scan root. CLI fl
   "forgejo-token": "...",
   "gitea-actions-url": "https://gitea.example.com",
   "gitea-token": "...",
+  "update": "minor",
+  "update-cooldown-days": 7,
+  "update-ignore": ["my-org/*"],
   "tag-mappings": { "MY_TOOL": "myorg/mytool" }
 }
 ```
