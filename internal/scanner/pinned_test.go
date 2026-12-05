@@ -1,0 +1,109 @@
+package scanner
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	sha40  = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+	dig64  = "sha256:f70850ef6ce341e8b6427f677049145d63c0b7ce002d4d7e3d464828b1b96dcd"
+	short  = "3d3c42e5aac5…"
+	dshort = "sha256:f70850ef6ce3…"
+)
+
+func TestFindPinned(t *testing.T) {
+	content := strings.Join([]string{
+		"steps:",
+		"  - uses: actions/checkout@" + sha40 + " # v7.0.1", // 2
+		"  - uses: actions/setup-go@v5",                     // unpinned
+		"    image: node@" + dig64 + " # node:20",           // 4
+		"# golang:1.27.4-alpine",
+		"FROM golang@" + dig64 + " AS builder",                                   // 6: tag on previous line
+		`  source = "git::https://example.com/m.git?ref=` + sha40 + `" # v1.2.0`, // 7
+		"IMAGE ?= alpine:3.20@" + dig64,                                          // 8: custom pattern form
+		"# uses: x/y@" + sha40,                                                   // comment: ignored
+		"  TF_DIGEST: \"" + dig64 + " # hashicorp/terraform:1.14.8\"",            // 10
+	}, "\n")
+	got := findPinned(content)
+	want := []pinnedRef{
+		{2, "uses: actions/checkout@" + short + " # v7.0.1"},
+		{4, "image: node@" + dshort + " # node:20"},
+		{6, "FROM golang@" + dshort + " AS builder  # golang:1.27.4-alpine"},
+		{7, `source = "git::https://example.com/m.git?ref=` + short + `" # v1.2.0`},
+		{8, "IMAGE ?= alpine:3.20@" + dshort},
+		{10, `TF_DIGEST: "` + dshort + ` # hashicorp/terraform:1.14.8"`},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d refs, want %d:\n%+v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("ref %d:\n got %+v\nwant %+v", i, got[i], want[i])
+		}
+	}
+}
+
+// Lines come from scanned files: control characters must not reach the terminal.
+func TestFindPinnedSanitizes(t *testing.T) {
+	got := findPinned("uses: a/b@" + sha40 + " # \x1b]0;pwned\x07v1\r\n" + "x: y@" + sha40 + strings.Repeat("z", 500))
+	for _, r := range got {
+		if strings.ContainsAny(r.text, "\x1b\x07\r") {
+			t.Errorf("control characters in %q", r.text)
+		}
+		if len([]rune(r.text)) > maxDisplayLine+1 {
+			t.Errorf("line not truncated: %d runes", len([]rune(r.text)))
+		}
+	}
+}
+
+func TestPinnedSummary(t *testing.T) {
+	for _, c := range []struct {
+		refs, files int
+		verbose     bool
+		want        string
+	}{
+		{0, 3, false, "Nothing to pin — no refs found in 3 file(s)."},
+		{5, 2, false, "Everything already pinned — 5 ref(s) in 2 file(s). Run with --verbose to list them."},
+		{5, 2, true, "Everything already pinned — 5 ref(s) in 2 file(s)."},
+	} {
+		if got := pinnedSummary(c.refs, c.files, c.verbose); got != c.want {
+			t.Errorf("pinnedSummary(%d, %d, %v) = %q, want %q", c.refs, c.files, c.verbose, got, c.want)
+		}
+	}
+}
+
+// End to end, offline: already pinned files are listed with --verbose only,
+// and the summary counts them.
+func TestRunVerbose(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "Dockerfile"), []byte("# golang:1.27.4-alpine\nFROM golang@"+dig64+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(verbose bool) string {
+		out := filepath.Join(t.TempDir(), "out.txt")
+		// pin-images=false: no registry request (no drift check), the file is still scanned.
+		if err := Run(Config{Path: root, DryRun: true, PinActions: true, Format: FormatText, Output: out, Verbose: verbose}); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(out)
+		return string(b)
+	}
+	quiet := run(false)
+	if strings.Contains(quiet, "Already pinned:") || !strings.Contains(quiet, "Nothing to do — image pinning is disabled") {
+		t.Errorf("default output:\n%s", quiet)
+	}
+	verbose := run(true)
+	if !strings.Contains(verbose, "Already pinned:\n  "+filepath.Join(root, "Dockerfile")+"\n       2  FROM golang@"+dshort+"  # golang:1.27.4-alpine") {
+		t.Errorf("verbose output:\n%s", verbose)
+	}
+
+	var buf bytes.Buffer
+	printPinned(&buf, []string{"a", "b"}, [][]pinnedRef{nil, nil})
+	if buf.Len() != 0 {
+		t.Error("nothing must be printed when no ref is pinned")
+	}
+}
