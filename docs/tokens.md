@@ -1,0 +1,19 @@
+# Tokens and rate limits
+
+## When do you need a token?
+
+| Operation | Token needed? |
+|---|---|
+| Pinning Docker images | No for public images; `--registry-auth` for [private registries](private-registries.md#private-registries) |
+| Pinning GitHub Actions `uses:` | Recommended — `--github-token` (anonymous limit: 60 requests/hour) |
+| Pinning GitLab components (public) | No — uses the public GitLab API |
+| Pinning GitLab components (private) | Yes — `--gitlab-token` |
+| Pinning Forgejo actions | No for public, `--forgejo-token` for private (sent to `--forgejo-host` only) |
+| Pinning Terraform Git modules | No for public repositories; the matching host token for private ones |
+| Scanning already-pinned files | Same as pinning — already-pinned refs are re-resolved once per run for drift detection |
+
+Prefer passing tokens through the `GITHUB_TOKEN` / `GITLAB_TOKEN` / `FORGEJO_TOKEN` environment variables (or CI secrets) rather than storing them in a committed `.shapin.json`.
+
+## Rate limiting
+
+API calls are automatically retried on HTTP 429 (rate limited) or 503 responses. The retry delay is read from the `Retry-After` or `X-RateLimit-Reset` headers, falling back to 60 seconds. Up to 3 retries are attempted before giving up.

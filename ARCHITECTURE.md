@@ -85,7 +85,7 @@ All HTTP calls go through `doWithRetry`, which honours `Retry-After` and `X-Rate
 
 ### CLI
 
-Shapin's primary interface is the command-line. All options are documented in the [Flags](README.md#flags) section of the README.
+Shapin's primary interface is the command-line. All options are documented in [Flags](docs/usage.md#flags).
 
 **Inputs:**
 - `--path` — directory to scan (default: `.`)
@@ -104,7 +104,7 @@ Shapin's primary interface is the command-line. All options are documented in th
 
 ### Config file (`.shapin.json`)
 
-All CLI flags can be persisted in a `.shapin.json` file at the scan root. CLI flags always take precedence. Full schema documented in [Config file](README.md#config-file).
+All CLI flags can be persisted in a `.shapin.json` file at the scan root. CLI flags always take precedence. Full schema documented in [Config file](docs/usage.md#config-file).
 
 ```json
 {
