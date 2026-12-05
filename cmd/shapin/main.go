@@ -87,6 +87,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	pinImages := fs.Bool("pin-images", true, "pin Docker image: tags to digests")
 	update := fs.String("update", providers.UpdateNone, "update pinned refs and images to newer tags, up to this level: none, patch, minor, major")
 	updateCooldown := fs.Int("update-cooldown-days", 0, "with --update: only move to tags at least this many days old (not supported for Terraform modules and images)")
+	failOnUpdate := fs.Bool("fail-on-update", false, "with --check and --update: also fail when a pinned ref or image has an allowed update")
 	updateIgnore := fs.String("update-ignore", "", "with --update: comma-separated dependencies never updated (e.g. 'actions/checkout,my-org/*')")
 	verbose := fs.Bool("verbose", false, "text output: also list the refs that are already pinned")
 	registryAuth := fs.Bool("registry-auth", false, "use the Docker CLI credentials ($DOCKER_CONFIG or ~/.docker/config.json) for private registries; each credential is sent only to its own registry")
@@ -135,6 +136,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 		Update:             *update,
 		UpdateCooldownDays: *updateCooldown,
 		UpdateIgnore:       splitPatterns(*updateIgnore),
+		FailOnUpdate:       *failOnUpdate,
 		RegistryAuth:       *registryAuth, // deliberately not settable from the config file
 		Exclude:            splitPatterns(*exclude),
 		Output:             *output,

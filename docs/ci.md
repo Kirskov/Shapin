@@ -23,6 +23,8 @@ A warning fails the check on purpose: a ref that cannot be resolved (network err
       --path /repo --check
 ```
 
+With `--update` and `--fail-on-update`, the check also fails when a pinned ref has a newer release, which is useful in a scheduled job (see [Updating pinned refs](updates.md#ci-check-mode)).
+
 `--check` works with every output format: combine it with `--format sarif` to get annotations and a failing job in one run (upload the SARIF file in a step with `if: always()`).
 
 ## GitHub Action

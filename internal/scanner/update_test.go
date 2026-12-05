@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,5 +35,36 @@ func TestCheckIgnoresUpdates(t *testing.T) {
 	cfg := Config{Path: root, Check: true, DryRun: true, PinActions: true, Update: "major", Output: filepath.Join(t.TempDir(), "o")}
 	if err := Run(cfg); err != nil {
 		t.Errorf("--check with --update must not try to update: %v", err)
+	}
+}
+
+// --fail-on-update makes --check look for updates: here the update attempt
+// on the unreachable host warns, so the check fails.
+func TestFailOnUpdate(t *testing.T) {
+	root := t.TempDir()
+	tf := `module "a" {
+  source = "git::https://update.invalid/org/a.git?ref=` + strings.Repeat("a", 40) + `" # v1.0.0
+}
+`
+	if err := os.WriteFile(filepath.Join(root, "main.tf"), []byte(tf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "o")
+	cfg := Config{Path: root, Check: true, DryRun: true, PinActions: true, Update: "major", FailOnUpdate: true, Output: out}
+	if err := Run(cfg); !errors.Is(err, ErrCheckFailed) {
+		t.Errorf("expected the check to look for updates and fail, got %v", err)
+	}
+
+	for _, c := range []Config{
+		{Path: root, Check: true, FailOnUpdate: true, Output: out},                   // no --update
+		{Path: root, DryRun: true, Update: "minor", FailOnUpdate: true, Output: out}, // no --check
+	} {
+		if err := Run(c); err == nil || !strings.Contains(err.Error(), "--fail-on-update requires") {
+			t.Errorf("%+v: expected a usage error, got %v", c, err)
+		}
+	}
+
+	if err := checkResult(1, 0, 0, true); err == nil || !strings.Contains(err.Error(), "available updates") {
+		t.Errorf("checkResult message: %v", err)
 	}
 }

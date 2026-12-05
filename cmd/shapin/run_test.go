@@ -249,3 +249,10 @@ func TestParseConfigUpdate(t *testing.T) {
 		t.Error("CLI must win over the config file")
 	}
 }
+
+func TestParseConfigFailOnUpdate(t *testing.T) {
+	cfg, _, err, _ := parse(t, []string{"--check", "--update", "minor", "--fail-on-update"}, nil)
+	if err != nil || !cfg.FailOnUpdate {
+		t.Errorf("--fail-on-update not applied: err=%v cfg=%+v", err, cfg)
+	}
+}

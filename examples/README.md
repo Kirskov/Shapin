@@ -40,6 +40,9 @@ go run ../cmd/shapin --update major --update-ignore 'actions/*,postgres'
 
 # CI gate: exits 1 (unpinned refs, 'latest', branch ref)
 go run ../cmd/shapin --check
+
+# CI gate that also fails on available updates
+go run ../cmd/shapin --check --update minor --fail-on-update
 ```
 
 Avoid `--dry-run=false` here, or restore the files afterwards with `git checkout -- .`.

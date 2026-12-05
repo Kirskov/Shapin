@@ -9,6 +9,7 @@ type Config struct {
 	Verbose            bool     // text output: list the refs that are already pinned
 	Update             string   // update pinned Git refs up to this level: none (default), patch, minor, major
 	UpdateCooldownDays int      // only update to tags whose commit is at least this many days old
+	FailOnUpdate       bool     // with Check: available updates fail the check too
 	UpdateIgnore       []string // dependency names or path.Match patterns never updated
 	GitHubToken        string
 	GitLabToken        string

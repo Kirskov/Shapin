@@ -82,6 +82,7 @@ Then rerun `shapin --path .` to resolve the new digest.
 | `--update` | `none` | Update pinned refs and images to newer tags: `none`, `patch`, `minor` or `major` (see [Updating pinned refs](updates.md)) |
 | `--update-cooldown-days` | `0` | Only update to tags whose commit is at least this many days old |
 | `--update-ignore` | — | Comma-separated dependency names or glob patterns never updated |
+| `--fail-on-update` | `false` | With `--check` and `--update`: also fail when an allowed update exists (see [CI check mode](updates.md#ci-check-mode)) |
 | `--verbose` | `false` | Text output: also list the refs that are already pinned, per file and line |
 | `--registry-auth` | `false` | Use the Docker CLI credentials for private registries (see [Private registries](private-registries.md#private-registries)); command line only |
 | `--exclude` | — | Comma-separated glob patterns of files to skip |

@@ -101,8 +101,20 @@ The name of each kind of dependency is listed in [What is updated](#what-is-upda
 
 As with other options, flags on the command line take precedence over the config file.
 
-## CI check mode and tokens
+## CI check mode
 
-`--check` never applies updates, so a CI gate does not fail just because a newer release exists. The update options are still validated: an invalid level is an error.
+By default, `--check` ignores updates, so a CI gate does not fail just because a newer release exists. The update options are still validated: an invalid level is an error.
+
+To be told about updates in CI, add `--fail-on-update`. The check then also fails when a pinned ref or image has an update allowed by `--update`, and prints the diff. Files are still never written.
+
+```bash
+shapin --path . --check --update minor --fail-on-update
+```
+
+`--fail-on-update` requires `--check` and an `--update` level. It can also be set in `.shapin.json` as `"fail-on-update": true`. Any warning fails the check, including the cooldown warnings. So with a cooldown, exclude Terraform modules and images with `update-ignore`, or they fail the check on every run.
+
+A scheduled job (for example weekly) is a good place for it: pull requests are not blocked by a release published the same day.
+
+## Tokens
 
 Updates list the tags of every pinned dependency. Image tags are listed with the registry API, using the same credentials as pinning (see [Private registries](private-registries.md)). When a cooldown is set, Shapin also reads commit dates. On GitHub, this quickly exceeds the anonymous limit of 60 requests per hour, so set `GITHUB_TOKEN` (see [Tokens and rate limits](tokens.md)). Tags are listed once per dependency per run, and tokens are sent only to their own host, as during pinning.
