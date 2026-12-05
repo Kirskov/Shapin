@@ -1,0 +1,32 @@
+# pre-commit hooks (https://pre-commit.com). Shapin scans the whole
+# repository; `files` only decides when the hook runs. Keep it in sync with
+# the providers: TestPreCommitFilesPattern checks it.
+- id: shapin
+  name: shapin (check that refs are pinned)
+  description: Fail if a CI action/component ref, container image or Terraform module is not pinned to a commit SHA or digest. Never modifies files.
+  entry: shapin --check
+  language: golang
+  pass_filenames: false
+  files: &shapin-files |
+    (?x)^(
+      \.github/workflows/.*\.ya?ml|
+      \.forgejo/workflows/.*\.ya?ml|
+      (.*/)?\.gitlab-ci(-[^/]*)?\.ya?ml|
+      (.*/)?\.gitlab/.*\.ya?ml|
+      \.circleci/config\.ya?ml|
+      (.*/)?bitbucket-pipelines\.ya?ml|
+      \.woodpecker\.ya?ml|
+      \.woodpecker/.*\.ya?ml|
+      (.*/)?(Dockerfile|Dockerfile\.[^/]*|[^/]*\.[dD]ockerfile)|
+      (.*/)?(docker-)?compose\.ya?ml|
+      (.*/)?docker-compose\.[^/]*\.ya?ml|
+      .*\.tf
+    )$
+
+- id: shapin-pin
+  name: shapin (pin refs)
+  description: Pin CI action/component refs, container images and Terraform modules to commit SHAs and digests, in place.
+  entry: shapin --dry-run=false
+  language: golang
+  pass_filenames: false
+  files: *shapin-files
