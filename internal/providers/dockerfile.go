@@ -38,6 +38,7 @@ func (r *dockerfileResolver) Resolve(content string, _, pinImages bool) (string,
 	var warns []string
 	r.warnIfDrifted(content, &warns)
 	content = r.pinFrom(content, &warns)
+	content = r.docker.updateFromLines(content, &warns)
 	return r.pinBuildArgs(content, &warns), warns, nil
 }
 

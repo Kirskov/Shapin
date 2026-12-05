@@ -64,6 +64,7 @@ func (r *forgejoResolver) Resolve(content string, pinActions, pinImages bool) (s
 	var warns []string
 	if pinImages {
 		content = r.docker.resolveImages(content, &warns)
+		content = r.docker.updateImages(content, &warns)
 	}
 	if !pinActions {
 		return content, warns, nil

@@ -1,6 +1,6 @@
 # Updating pinned refs
 
-Shapin can move refs that are already pinned to newer release tags. **Updates are off by default**: without `--update` (or `"update"` in `.shapin.json`), Shapin never changes a ref that is already pinned.
+Shapin can move refs and Docker images that are already pinned to newer release tags. **Updates are off by default**: without `--update` (or `"update"` in `.shapin.json`), Shapin never changes a ref that is already pinned.
 
 ```bash
 # Show the updates allowed within the same major version (dry run, writes nothing)
@@ -24,10 +24,19 @@ Shapin rewrites the SHA and the version comment together. As with pinning, the d
 | GitHub and Forgejo actions | `uses: actions/checkout@<sha> # v4.1.1` | `actions/checkout` (owner/repo, without a sub-path) |
 | GitLab CI components | `component: gitlab.com/org/project/build@<sha> # 1.2.0` | the component path as written, before the `@` |
 | Terraform Git module sources | `source = "git::https://github.com/org/module.git?ref=<sha>" # v5.0.0` | `github.com/org/module` (host and path, without `https://` or `.git`) |
+| Docker images in YAML (`image:`, GitLab `name:` and `services:`, Compose, CircleCI, Bitbucket, Woodpecker) | `image: postgres@sha256:<digest> # postgres:16.4` | the image as written in the comment: `postgres`, `ghcr.io/org/app` |
+| Dockerfile `FROM` | `# golang:1.27.4-alpine` above `FROM golang@sha256:<digest>` | `golang` |
 
-Only refs pinned with a version comment are updated: Shapin needs the comment to know the current version. A ref pinned during the same run gets that comment too, so it is updated in the same pass. For example, with `--update minor`, `actions/checkout@v4.1.0` is pinned directly to the newest `v4.x.y`.
+Only refs and images pinned with a version comment are updated: Shapin needs the comment to know the current version. A ref pinned during the same run gets that comment too, so it is updated in the same pass. For example, with `--update minor`, `actions/checkout@v4.1.0` is pinned directly to the newest `v4.x.y`.
 
-Docker images, `_DIGEST` version variables and refs that follow a branch are not updated (see [Upgrading pinned refs](usage.md#upgrading-pinned-refs) to upgrade them by hand).
+`pin-refs` and `pin-images` also apply to updates: with `--pin-images=false`, images are neither pinned nor updated.
+
+The following are not updated (see [Upgrading pinned refs](usage.md#upgrading-pinned-refs) to upgrade them by hand):
+
+- `_DIGEST` version variables;
+- Dockerfile `ARG` values;
+- images matched by [custom patterns](custom-patterns.md);
+- refs that follow a branch.
 
 ## Update levels
 
@@ -48,8 +57,9 @@ The newest tag allowed is chosen. Shapin also follows these rules:
 
 - **The tag keeps its precision.** A ref on `v4` follows major tags only, so it moves to `v5` and never to `v4.2.0`. That is why `v4` cannot move with `patch` or `minor`.
 - **The tag keeps its prefix.** `v1.2.0` moves only to tags that start with `v`, and `1.2.0` only to tags without one.
-- **Pre-releases and suffixed tags are skipped.** For example, `v5.0.0-rc.1` and `v2.1.0-beta`. A current tag that is not a plain version (`main`, `v1.2.3-rc1`) is never updated.
-- **The new commit SHA is checked** before it is written, like any SHA returned by a remote.
+- **Image variants are kept.** A Docker tag can carry a variant after a dash: `22-alpine` only moves to `24-alpine`, never to `24` or `24-slim`. The variant must match exactly, so `1.27.4-alpine3.20` stays on `alpine3.20`.
+- **Pre-releases are skipped.** For example, `v5.0.0-rc.1` and `v2.1.0-beta`. For Git refs, every suffixed tag is skipped. A current tag that is not a version (`main`, `latest`, `v1.2.3-rc1`) is never updated.
+- **The new commit SHA or image digest is checked** before it is written, like any value returned by a remote.
 
 ## Cooldown
 
@@ -59,14 +69,17 @@ The newest tag allowed is chosen. Shapin also follows these rules:
 shapin --path . --update minor --update-cooldown-days 7
 ```
 
-The commit date is read from the GitHub, Forgejo and GitLab APIs. Terraform module sources are read over the Git protocol, which carries no dates. With a cooldown set, those modules are therefore not updated, and Shapin prints a warning for each one.
+The commit date is read from the GitHub, Forgejo and GitLab APIs. Two sources provide no dates, so with a cooldown set Shapin does not update them and prints a warning for each one:
+
+- Terraform module sources, read over the Git protocol;
+- Docker images, since registries do not date tags.
 
 ## Excluding dependencies
 
 `--update-ignore` takes a comma-separated list of dependency names. Each entry can be an exact name or a glob pattern (`*` does not match `/`). Dependencies on the list are still pinned, but never updated.
 
 ```bash
-shapin --path . --update major --update-ignore 'actions/checkout,my-org/*'
+shapin --path . --update major --update-ignore 'actions/checkout,my-org/*,postgres'
 ```
 
 The name of each kind of dependency is listed in [What is updated](#what-is-updated).
@@ -80,6 +93,7 @@ The name of each kind of dependency is listed in [What is updated](#what-is-upda
   "update-ignore": [
     "actions/checkout",
     "my-org/*",
+    "postgres",
     "github.com/terraform-aws-modules/terraform-aws-vpc"
   ]
 }
@@ -91,4 +105,4 @@ As with other options, flags on the command line take precedence over the config
 
 `--check` never applies updates, so a CI gate does not fail just because a newer release exists. The update options are still validated: an invalid level is an error.
 
-Updates list the tags of every pinned dependency. When a cooldown is set, Shapin also reads commit dates. On GitHub, this quickly exceeds the anonymous limit of 60 requests per hour, so set `GITHUB_TOKEN` (see [Tokens and rate limits](tokens.md)). Tags are listed once per dependency per run, and tokens are sent only to their own host, as during pinning.
+Updates list the tags of every pinned dependency. Image tags are listed with the registry API, using the same credentials as pinning (see [Private registries](private-registries.md)). When a cooldown is set, Shapin also reads commit dates. On GitHub, this quickly exceeds the anonymous limit of 60 requests per hour, so set `GITHUB_TOKEN` (see [Tokens and rate limits](tokens.md)). Tags are listed once per dependency per run, and tokens are sent only to their own host, as during pinning.

@@ -12,7 +12,7 @@ import (
 )
 
 // Opt-in updates of pinned Git refs (actions, GitLab components, Terraform
-// modules) to newer tags, within a semver level. Disabled unless a policy is
+// modules) and Docker images to newer tags, within a semver level. Disabled unless a policy is
 // set (--update / "update" in .shapin.json).
 
 // Update levels: the largest version bump allowed.
@@ -46,7 +46,7 @@ type tagListing struct {
 // remoteTag is a tag of a remote repository and the commit it points to.
 type remoteTag struct {
 	name string
-	sha  string
+	sha  string    // commit SHA; empty when resolved after picking (image digests)
 	date time.Time // commit date; zero when the listing does not provide it
 }
 
@@ -100,22 +100,48 @@ func (p *UpdatePolicy) listTags(key string, list func() ([]remoteTag, error)) ([
 	return tags, err
 }
 
-// version is a release tag: an optional "v" prefix and 1 to 3 numbers.
-// Pre-releases and suffixed tags (v1.2.3-rc1, 1.2-alpine) are not versions.
+// version is a release tag: an optional "v" prefix, 1 to 3 numbers and, for
+// Docker images only, a variant suffix (`22-alpine`).
 type version struct {
 	prefix string
 	nums   []int
+	suffix string // image variant after "-"; versions only move within one
 }
 
-var versionRegex = regexp.MustCompile(`^(v?)(\d+)(?:\.(\d+))?(?:\.(\d+))?$`)
+var (
+	versionRegex      = regexp.MustCompile(`^(v?)(\d+)(?:\.(\d+))?(?:\.(\d+))?$`)
+	imageVersionRegex = regexp.MustCompile(`^(v?)(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([a-zA-Z][a-zA-Z0-9._-]*))?$`)
+	// preReleaseRegex matches suffixes that mark a pre-release, not a variant.
+	preReleaseRegex = regexp.MustCompile(`(?i)^(?:rc|alpha|beta|pre|preview|dev|nightly|snapshot|canary|edge|test)`)
+)
 
+// parseVersion parses a Git tag. Pre-releases and suffixed tags (v1.2.3-rc1)
+// are not versions.
 func parseVersion(tag string) (version, bool) {
-	m := versionRegex.FindStringSubmatch(tag)
+	return parseWith(versionRegex, tag)
+}
+
+// parseImageVersion parses a Docker image tag: a version optionally followed
+// by a variant (`1.27.4-alpine`, `22-bookworm-slim`). Pre-release suffixes
+// (`-rc1`, `-beta`) are not versions.
+func parseImageVersion(tag string) (version, bool) {
+	v, ok := parseWith(imageVersionRegex, tag)
+	if !ok || preReleaseRegex.MatchString(v.suffix) {
+		return version{}, false
+	}
+	return v, true
+}
+
+func parseWith(re *regexp.Regexp, tag string) (version, bool) {
+	m := re.FindStringSubmatch(tag)
 	if m == nil {
 		return version{}, false
 	}
 	v := version{prefix: m[1]}
-	for _, s := range m[2:] {
+	if len(m) > 5 {
+		v.suffix = m[5]
+	}
+	for _, s := range m[2:5] {
 		if s == "" {
 			break
 		}
@@ -140,9 +166,10 @@ func (v version) less(o version) bool {
 
 // allows reports whether moving from cur to next stays within the level.
 // The precision of the current tag is kept: `v4` only moves to `v5` (a
-// major bump), `v4.1` to `v4.2`, `v4.1.2` to `v4.1.3`.
+// major bump), `v4.1` to `v4.2`, `v4.1.2` to `v4.1.3`. The variant is kept
+// too: `22-alpine` only moves to `24-alpine`.
 func (p *UpdatePolicy) allows(cur, next version) bool {
-	if next.prefix != cur.prefix || len(next.nums) != len(cur.nums) || !cur.less(next) {
+	if next.prefix != cur.prefix || next.suffix != cur.suffix || len(next.nums) != len(cur.nums) || !cur.less(next) {
 		return false
 	}
 	switch p.level {
@@ -156,15 +183,20 @@ func (p *UpdatePolicy) allows(cur, next version) bool {
 }
 
 // errNoCommitDates is returned when a cooldown is set but the source cannot
-// tell when a commit was made.
-var errNoCommitDates = fmt.Errorf("the cooldown cannot be checked: commit dates are not available for this source")
+// tell when a release was made.
+var errNoCommitDates = fmt.Errorf("the cooldown cannot be checked: release dates are not available for this source")
 
 // pick returns the newest tag allowed by the policy, or ok=false when the
 // current tag is already the newest allowed (or is not a version).
 // dateOf fetches a commit date when the listing did not include it; nil when
 // the source cannot provide dates.
 func (p *UpdatePolicy) pick(current string, tags []remoteTag, dateOf func(remoteTag) (time.Time, error)) (remoteTag, bool, error) {
-	cur, ok := parseVersion(current)
+	return p.pickWith(parseVersion, current, tags, dateOf)
+}
+
+// pickWith is pick with the tag parser of the source.
+func (p *UpdatePolicy) pickWith(parse func(string) (version, bool), current string, tags []remoteTag, dateOf func(remoteTag) (time.Time, error)) (remoteTag, bool, error) {
+	cur, ok := parse(current)
 	if !ok {
 		return remoteTag{}, false, nil
 	}
@@ -174,7 +206,7 @@ func (p *UpdatePolicy) pick(current string, tags []remoteTag, dateOf func(remote
 	}
 	var cands []candidate
 	for _, t := range tags {
-		if v, ok := parseVersion(t.name); ok && p.allows(cur, v) && commitSHARegex.MatchString(t.sha) {
+		if v, ok := parse(t.name); ok && p.allows(cur, v) && (t.sha == "" || commitSHARegex.MatchString(t.sha)) {
 			cands = append(cands, candidate{t, v})
 		}
 	}
@@ -214,6 +246,10 @@ type refSource struct {
 	name   func(ref string) string                           // dependency name (for update-ignore and listing)
 	list   func(name string) ([]remoteTag, error)            // all tags of the dependency
 	dateOf func(name string, t remoteTag) (time.Time, error) // nil if unavailable
+
+	// Optional, for sources whose listing carries no SHA (Docker images):
+	parse   func(tag string) (version, bool)               // tag parser; parseVersion when nil
+	resolve func(name string, t remoteTag) (string, error) // pins the picked tag (validated)
 }
 
 // updatePinned moves the refs matched by re — 3 groups: (ref, sha, tag), as
@@ -247,7 +283,11 @@ func (p *UpdatePolicy) next(src refSource, name, tag string, warns *[]string) (r
 	if p.ignored(name) {
 		return remoteTag{}, false
 	}
-	if _, ok := parseVersion(tag); !ok {
+	parse := src.parse
+	if parse == nil {
+		parse = parseVersion
+	}
+	if _, ok := parse(tag); !ok {
 		return remoteTag{}, false
 	}
 	tags, err := p.listTags(src.kind+":"+name, func() ([]remoteTag, error) { return src.list(name) })
@@ -259,7 +299,14 @@ func (p *UpdatePolicy) next(src refSource, name, tag string, warns *[]string) (r
 	if src.dateOf != nil {
 		dateOf = func(t remoteTag) (time.Time, error) { return src.dateOf(name, t) }
 	}
-	next, ok, err := p.pick(tag, tags, dateOf)
+	next, ok, err := p.pickWith(parse, tag, tags, dateOf)
+	if err == nil && ok && next.sha == "" {
+		if src.resolve == nil {
+			err = fmt.Errorf("no commit SHA for tag %s", quoteUntrusted(next.name))
+		} else {
+			next.sha, err = src.resolve(name, next)
+		}
+	}
 	if err != nil {
 		*warns = append(*warns, fmt.Sprintf("update %s %s: %v — not updated", src.kind, name, err))
 		return remoteTag{}, false
@@ -267,8 +314,11 @@ func (p *UpdatePolicy) next(src refSource, name, tag string, warns *[]string) (r
 	return next, ok
 }
 
-// UseUpdatePolicy enables updates of pinned refs. A nil policy disables them.
-func (r *githubResolver) UseUpdatePolicy(p *UpdatePolicy)    { r.update = p }
-func (r *forgejoResolver) UseUpdatePolicy(p *UpdatePolicy)   { r.update = p }
-func (r *gitlabResolver) UseUpdatePolicy(p *UpdatePolicy)    { r.update = p }
-func (r *terraformResolver) UseUpdatePolicy(p *UpdatePolicy) { r.update = p }
+// UseUpdatePolicy enables updates of pinned refs and images. A nil policy
+// disables them.
+func (r *githubResolver) UseUpdatePolicy(p *UpdatePolicy)     { r.update, r.docker.update = p, p }
+func (r *forgejoResolver) UseUpdatePolicy(p *UpdatePolicy)    { r.update, r.docker.update = p, p }
+func (r *gitlabResolver) UseUpdatePolicy(p *UpdatePolicy)     { r.update, r.docker.update = p, p }
+func (r *terraformResolver) UseUpdatePolicy(p *UpdatePolicy)  { r.update = p }
+func (r *imageOnlyResolver) UseUpdatePolicy(p *UpdatePolicy)  { r.docker.update = p }
+func (r *dockerfileResolver) UseUpdatePolicy(p *UpdatePolicy) { r.docker.update = p }

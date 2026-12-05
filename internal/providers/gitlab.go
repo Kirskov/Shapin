@@ -605,6 +605,7 @@ func (r *gitlabResolver) Resolve(content string, pinActions, pinImages bool) (st
 		result = r.docker.resolveImages(result, &warns)
 		result = r.docker.resolveImageNames(result, &warns)
 		result = r.docker.resolveServices(result, &warns)
+		result = r.docker.updateImages(result, &warns)
 		result = r.resolveComponentInputs(result, &warns)
 		result = r.resolveMappedVersionInputs(result, &warns)
 		result = r.resolveSpecInputs(result, &warns)

@@ -362,12 +362,17 @@ type driftChecker struct {
 	resolve func(ref, tag string) (string, error)
 	// repoPath optionally transforms the ref before passing it to resolve
 	repoPath func(ref string) string
+	// tagOf optionally extracts the tag from the version comment
+	tagOf func(ref, comment string) string
 }
 
 // checkAll scans content for pinned refs and warns about any that have drifted.
 func (d *driftChecker) checkAll(content string, warns *[]string) {
 	for _, parts := range d.pinnedRegex.FindAllStringSubmatch(content, -1) {
 		ref, pinnedSHA, tag := parts[1], parts[2], parts[3]
+		if d.tagOf != nil {
+			tag = d.tagOf(ref, tag)
+		}
 		lookupRef := ref
 		if d.repoPath != nil {
 			lookupRef = d.repoPath(ref)
