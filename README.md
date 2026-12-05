@@ -38,6 +38,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
   - [Docker](#docker)
   - [Verify release integrity](#verify-release-integrity)
   - [Build from source](#build-from-source)
+  - [pre-commit](#pre-commit)
 - [Usage](#usage)
 - [Upgrading pinned refs](#upgrading-pinned-refs)
 - [Flags](#flags)
@@ -220,6 +221,21 @@ git clone https://github.com/Kirskov/Shapin.git
 cd Shapin
 go build -o shapin ./cmd/shapin
 ```
+
+### pre-commit
+
+Two [pre-commit](https://pre-commit.com) hooks are available. pre-commit builds Shapin from the pinned `rev` with Go (downloaded automatically if it is not installed).
+
+```yaml
+repos:
+  - repo: https://github.com/Kirskov/Shapin
+    rev: <commit-sha> # v1.9.0
+    hooks:
+      - id: shapin        # fail the commit if a ref is not pinned (--check)
+      # - id: shapin-pin  # or pin in place; review and stage the changes, then commit again
+```
+
+The hooks run only when a file Shapin handles is staged, and scan the whole repository. They need network access to resolve refs; set `GITHUB_TOKEN` in your shell to avoid the anonymous GitHub rate limit. `pre-commit autoupdate --freeze` pins `rev` to a commit SHA.
 
 ## Usage
 
