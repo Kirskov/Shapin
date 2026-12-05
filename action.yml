@@ -1,0 +1,94 @@
+name: Shapin pin check
+description: Check (or pin) CI action/component refs, container images and Terraform modules against immutable commit SHAs and digests.
+author: Kirskov
+branding:
+  icon: lock
+  color: blue
+
+inputs:
+  mode:
+    description: >-
+      check (default): never write files, fail if a ref is unpinned, has
+      drifted or cannot be verified. dry-run: print the changes without
+      failing. write: pin the files in place.
+    required: false
+    default: check
+  path:
+    description: Path to the project to scan, relative to the workspace.
+    required: false
+    default: "."
+  format:
+    description: "Output format: text, json or sarif."
+    required: false
+    default: text
+  output:
+    description: Write the report to this file instead of the job log (e.g. shapin.sarif).
+    required: false
+    default: ""
+  args:
+    description: Extra flags passed to shapin, separated by spaces (e.g. "--pin-images=false --exclude .github/workflows/legacy.yml").
+    required: false
+    default: ""
+  github-token:
+    description: GitHub token, sent only to github.com. Raises the API rate limit from 60 to 5000 requests per hour.
+    required: false
+    default: ${{ github.token }}
+  gitlab-token:
+    description: GitLab token, sent only to the GitLab host (--gitlab-host).
+    required: false
+    default: ""
+  forgejo-token:
+    description: Forgejo token, sent only to the Forgejo host (--forgejo-host).
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # Shapin is built from the action's own source, so pinning this action to
+    # a commit SHA pins the exact code that runs: no binary is downloaded.
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache-dependency-path: ${{ github.action_path }}/go.sum
+
+    - name: Build shapin
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+        go build -trimpath -ldflags "-s -w -X main.Version=${ACTION_REF:-action}" \
+          -o "$RUNNER_TEMP/shapin-bin/" ./cmd/shapin
+
+    - name: Run shapin
+      shell: bash
+      env:
+        # Inputs are passed through the environment, never interpolated into
+        # the script, so their values cannot inject shell code.
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_ARGS: ${{ inputs.args }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        GITLAB_TOKEN: ${{ inputs.gitlab-token }}
+        FORGEJO_TOKEN: ${{ inputs.forgejo-token }}
+      run: |
+        set -euo pipefail
+        cmd=("$RUNNER_TEMP/shapin-bin/shapin" --path "$INPUT_PATH" --format "$INPUT_FORMAT")
+        case "$INPUT_MODE" in
+          check) cmd+=(--check) ;;
+          dry-run) cmd+=(--dry-run=true) ;;
+          write) cmd+=(--dry-run=false) ;;
+          *) echo "::error::invalid mode '$INPUT_MODE': must be check, dry-run or write"; exit 2 ;;
+        esac
+        if [ -n "$INPUT_OUTPUT" ]; then
+          cmd+=(--output "$INPUT_OUTPUT")
+        fi
+        if [ -n "$INPUT_ARGS" ]; then
+          read -ra extra <<< "$INPUT_ARGS"
+          cmd+=("${extra[@]}")
+        fi
+        "${cmd[@]}"
