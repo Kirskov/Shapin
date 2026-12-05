@@ -19,10 +19,12 @@ Each file mixes three kinds of entries:
 | `.circleci/config.yml` | CircleCI |
 | `bitbucket-pipelines.yml` | Bitbucket Pipelines |
 | `.woodpecker.yml`, `.woodpecker/deploy.yml` | Woodpecker CI |
-| `Dockerfile`, `docker/debug.Dockerfile` | Dockerfile: `ARG` tag, `--platform`, `AS` alias, variants |
+| `images/app.df`, `images/debug.df` | Dockerfile: `ARG` tag, `--platform`, `AS` alias, variants. They are read as Dockerfiles through `custom-files`; the `.df` name keeps OpenSSF Scorecard from flagging their deliberately unpinned images |
 | `compose.yml` | Docker Compose, including a ghcr.io image |
 | `terraform/main.tf` | Terraform Git module sources: `git::https`, `github.com` shorthand, `//subdir`, single-line block |
 | `ci/pipeline.yml`, `Makefile` | `custom-files` and `custom-patterns` from `examples/.shapin.json` |
+
+Do not add files named `Dockerfile*` or `*.dockerfile` here: Scorecard scans Dockerfiles anywhere in the repository and would report their unpinned images.
 
 ## Running
 

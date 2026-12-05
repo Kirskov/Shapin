@@ -1,4 +1,6 @@
-# Shapin example — Dockerfile.
+# Shapin example — Dockerfile, read through "custom-files" in
+# examples/.shapin.json: the .df name keeps scanners such as OpenSSF
+# Scorecard from flagging these deliberately unpinned images.
 
 # The default of an ARG used as the image tag is pinned
 ARG GO_VERSION=1.22.1

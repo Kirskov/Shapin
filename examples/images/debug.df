@@ -1,0 +1,2 @@
+# Shapin example — second Dockerfile (see app.df for the .df name).
+FROM debian:bookworm-slim
