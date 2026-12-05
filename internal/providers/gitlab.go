@@ -498,6 +498,7 @@ func (r *gitlabResolver) warnIfDrifted(content string, warns *[]string) {
 		pinnedRegex: gitlabPinnedComponentRegex,
 		kind:        "ref",
 		resolve:     cachedResolver(r.cache, "component:", r.fetchComponentSHA),
+		repoPath:    r.resolveHostVar, // $CI_SERVER_FQDN/… → gitlab.com/…
 	}).checkAll(content, warns)
 }
 

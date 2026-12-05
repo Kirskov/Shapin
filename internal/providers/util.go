@@ -81,7 +81,7 @@ const (
 	patternGHAction        = `(uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
 	patternGHPinned        = `uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
 	patternGLComponent     = `(component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
-	patternGLPinned        = `component:\s+([a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	patternGLPinned        = `component:\s+((?:\$CI_SERVER_(?:FQDN|HOST)/)?[a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
 	patternGLInputTag      = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
 	patternGLMappedVersion = `(?m)^(\s*)([A-Z0-9_]+):\s+(['"]?)([A-Za-z0-9][A-Za-z0-9._\-]*)(['"]?)[^\S\n]*$`
 

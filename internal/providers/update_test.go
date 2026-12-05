@@ -250,6 +250,11 @@ func TestGitLabAndForgejoUpdate(t *testing.T) {
 	if err != nil || got != "  - component: gitlab.com/group/proj/comp@"+sha('b')+" # 1.0.5\n" {
 		t.Errorf("GitLab: err=%v\n%s", err, got)
 	}
+	// $CI_SERVER_FQDN stands for --gitlab-host and is kept.
+	got, _, err = gl.Resolve("  - component: $CI_SERVER_FQDN/group/proj/comp@"+sha('a')+" # 1.0.0\n", true, false)
+	if err != nil || got != "  - component: $CI_SERVER_FQDN/group/proj/comp@"+sha('b')+" # 1.0.5\n" {
+		t.Errorf("GitLab $CI_SERVER_FQDN: err=%v\n%s", err, got)
+	}
 
 	fj := NewForgejoResolver("https://codeberg.org", "")
 	fj.client = &http.Client{Transport: mux}
