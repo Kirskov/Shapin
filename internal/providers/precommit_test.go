@@ -52,6 +52,7 @@ func TestPreCommitFilesPattern(t *testing.T) {
 		// handled
 		".github/workflows/ci.yml", ".github/workflows/sub/deploy.yaml",
 		".forgejo/workflows/ci.yml",
+		"action.yml", ".github/actions/setup/action.yaml", "init/action.yml",
 		".gitlab-ci.yml", "svc/.gitlab-ci.yaml", ".gitlab-ci-deploy.yml", ".gitlab/ci/build.yml", "svc/.gitlab/jobs.yaml",
 		".circleci/config.yml", "bitbucket-pipelines.yml", "app/bitbucket-pipelines.yaml",
 		".woodpecker.yml", ".woodpecker/build.yaml",
@@ -60,7 +61,7 @@ func TestPreCommitFilesPattern(t *testing.T) {
 		"main.tf", "modules/vpc/main.tf",
 		// not handled
 		"README.md", ".github/dependabot.yml", ".github/workflows/README.md", "action.yml",
-		".circleci/other.yml", "go.mod", "main.tf.json", "Dockerfiles/readme.txt", "compose.json",
+		".circleci/other.yml", "go.mod", "my-action.yml", "main.tf.json", "Dockerfiles/readme.txt", "compose.json",
 		"notes/.gitlab-ci.txt", "terraform.tfvars",
 	}
 

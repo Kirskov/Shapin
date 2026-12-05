@@ -90,7 +90,9 @@ Already-pinned refs and digests are left untouched. Every provider checks pinned
 
 The tool scans recursively under `--path`, skipping `node_modules`, `.git`, `vendor`, `dist`, and `.terraform`.
 
-- **GitHub Actions**: any `.yml`/`.yaml` file inside `.github/workflows/` (and subdirectories)
+- **GitHub Actions**:
+  - Any `.yml`/`.yaml` file inside `.github/workflows/` (and subdirectories)
+  - Action metadata files `action.yml` / `action.yaml` at any depth — composite actions (`runs.steps[].uses`) at the root, in `.github/actions/`, or in the subdirectories of an action repository. Files under `.forgejo/` are skipped, since their `uses:` refer to Forgejo actions
 - **GitLab CI**:
   - `.gitlab-ci.yml` / `.gitlab-ci.yaml` / `.gitlab-ci-*.yml` at any depth (supports monorepos where each subdirectory is its own project)
   - Any `.yml`/`.yaml` file inside `.gitlab/` and its subdirectories, at any depth
