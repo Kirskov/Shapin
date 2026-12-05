@@ -98,6 +98,13 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	if *version {
 		return cfg, true, nil
 	}
+	// Shapin takes no positional arguments: `shapin ./repo` would otherwise
+	// silently scan the current directory instead of ./repo.
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "unexpected argument %q: use --path to choose the directory to scan\n", fs.Arg(0))
+		fs.Usage()
+		return cfg, false, fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))
+	}
 
 	// Track which flags were explicitly set on the CLI so config file
 	// values don't override them.

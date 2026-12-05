@@ -134,6 +134,8 @@ func TestRunExitCodes(t *testing.T) {
 		{"version", []string{"--version"}, ok, exitOK, "dev (commit: unknown", ""},
 		{"help", []string{"-h"}, ok, exitOK, "", "Usage: shapin"},
 		{"unknown flag", []string{"--bogus"}, ok, exitUsage, "", "flag provided but not defined"},
+		{"positional argument", []string{"./repo"}, ok, exitUsage, "", `unexpected argument "./repo": use --path`},
+		{"argument after flags", []string{"--check", "extra"}, ok, exitUsage, "", `unexpected argument "extra"`},
 		{"invalid value", []string{"--format", "xml"}, ok, exitError, "", `error: invalid --format "xml"`},
 		{"scan error", nil, func(scanner.Config) error { return errors.New("boom") }, exitError, "", "error: boom"},
 		{"check failed", nil, func(scanner.Config) error {
