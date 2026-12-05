@@ -299,6 +299,7 @@ Then rerun `shapin --path .` to resolve the new digest.
 | `--check` | `false` | CI mode: never write files, exit `1` if any ref is unpinned, has drifted or cannot be verified |
 | `--pin-refs` | `true` | Pin `uses:`, `component:` and Terraform module `?ref=` refs to SHAs |
 | `--pin-images` | `true` | Pin Docker `image:` tags to digests |
+| `--registry-auth` | `false` | Use the Docker CLI credentials for private registries (see [Private registries](#private-registries)); command line only |
 | `--exclude` | — | Comma-separated glob patterns of files to skip |
 | `--config` | `.shapin.json` | Path to config file |
 | `--github-token` | `$GITHUB_TOKEN` | GitHub API token |
@@ -742,7 +743,7 @@ This is controlled by `--pin-refs`.
 
 | Operation | Token needed? |
 |---|---|
-| Pinning Docker images | No — anonymous registry access only (private images are not supported) |
+| Pinning Docker images | No for public images; `--registry-auth` for [private registries](#private-registries) |
 | Pinning GitHub Actions `uses:` | Recommended — `--github-token` (anonymous limit: 60 requests/hour) |
 | Pinning GitLab components (public) | No — uses the public GitLab API |
 | Pinning GitLab components (private) | Yes — `--gitlab-token` |
@@ -752,13 +753,34 @@ This is controlled by `--pin-refs`.
 
 Prefer passing tokens through the `GITHUB_TOKEN` / `GITLAB_TOKEN` / `FORGEJO_TOKEN` environment variables (or CI secrets) rather than storing them in a committed `.shapin.json`.
 
+### Private registries
+
+Registry access is anonymous by default. With `--registry-auth`, Shapin reads the credentials saved by `docker login` from `$DOCKER_CONFIG/config.json` (default `~/.docker/config.json`): inline `auths` entries, per-registry `credHelpers` and the default `credsStore` (`docker-credential-*` helpers on `PATH`, such as `desktop`, `osxkeychain`, `pass` or `ecr-login`).
+
+```sh
+docker login registry.example.com
+shapin --path . --registry-auth
+```
+
+Each credential is only sent:
+
+- to the registry it was saved for — exact host and port, so credentials for `registry.example.com` are not used for `registry.example.com:5000` or `other.example.com`;
+- or to that registry's token service when it is on the same host, plus two well-known pairs: Docker Hub (`auth.docker.io`) and GitLab.com (`registry.gitlab.com` → `gitlab.com`);
+- over HTTPS only, and never on a redirected request.
+
+When a registry's token service is on another host, the credentials are not sent and the error says so. Credentials never appear in the output, warnings or errors.
+
+`--registry-auth` is accepted on the command line only, not in `.shapin.json`: a configuration file committed in a scanned repository (for example in a pull request) cannot make Shapin use your credentials.
+
+In GitHub Actions, run `docker/login-action` before Shapin and pass `--registry-auth`.
+
 ## Rate limiting
 
 API calls are automatically retried on HTTP 429 (rate limited) or 503 responses. The retry delay is read from the `Retry-After` or `X-RateLimit-Reset` headers, falling back to 60 seconds. Up to 3 retries are attempted before giving up.
 
 ## What it can't do
 
-- **Private Docker registries** — only public registries (Docker Hub, GHCR, Quay.io, etc.) are supported; registry access is always anonymous
+- **Some private registry setups** — with `--registry-auth`, identity tokens (OAuth refresh tokens saved by some `docker login` flows) are not used, and credentials are never sent to a token service on another host than the registry (except Docker Hub and GitLab.com) — for example a self-hosted GitLab registry whose token service is the GitLab instance
 - **Plain-HTTP registries** — registries are always contacted over HTTPS; a registry with a port (`registry.local:5000/app:1.0`) is supported but must serve HTTPS
 - **Build args combined with other text** — `FROM golang:${GO_VERSION}-alpine`, or a build arg also used outside `FROM`, cannot be pinned; a warning is printed
 - **Branch refs** — pinning `@main` resolves to the current HEAD SHA, which will become stale — use tags when possible

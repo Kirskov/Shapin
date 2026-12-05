@@ -5,6 +5,7 @@ type Config struct {
 	Path         string
 	DryRun       bool
 	Check        bool // never write; Run returns ErrCheckFailed unless everything is pinned
+	RegistryAuth bool // send Docker config credentials to the matching registries (CLI only)
 	GitHubToken  string
 	GitLabToken  string
 	GitLabHost   string
