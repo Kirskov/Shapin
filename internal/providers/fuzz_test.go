@@ -62,7 +62,7 @@ func FuzzToDigestKey(f *testing.F) {
 // It must never panic.
 func FuzzIsSHA(f *testing.F) {
 	f.Add("aabbccdd11223344556677889900aabbccdd1100")
-	f.Add("sha256:abc123")
+	f.Add("sha256:6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090")
 	f.Add("v4")
 	f.Add("main")
 	f.Add("")

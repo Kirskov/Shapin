@@ -102,3 +102,26 @@ func TestRunRejectsInvalidCustomConfig(t *testing.T) {
 		t.Errorf("expected a configuration error, got %v", err)
 	}
 }
+
+// A custom glob cannot reach files outside the scanned root, even through a
+// symlink inside it.
+func TestCustomPatternDoesNotFollowSymlinksOutsideRoot(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "secret.env")
+	const content = "IMAGE=alpine:3.20\n"
+	if err := os.WriteFile(outside, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "link.env")); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+	cfg := Config{
+		Path: root, PinImages: true, Format: FormatText,
+		Output:         filepath.Join(t.TempDir(), "out.txt"),
+		CustomPatterns: []CustomPattern{{Files: "*.env", Image: `IMAGE=(?P<image>\S+)`}},
+	}
+	_ = Run(cfg) // the file error is reported as a warning
+	if got, _ := os.ReadFile(outside); string(got) != content {
+		t.Fatalf("file outside the root was modified: %q", got)
+	}
+}

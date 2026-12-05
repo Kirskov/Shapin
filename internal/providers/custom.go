@@ -13,8 +13,12 @@ import (
 //   - custom-files read extra files with a built-in format;
 //   - custom-patterns pin images captured by a user regex in any file.
 
-// imageGroup is the named group a custom pattern must define.
-const imageGroup = "image"
+const (
+	// imageGroup is the named group a custom pattern must define.
+	imageGroup = "image"
+	// maxImageNameLength is the Docker limit on the length of an image name.
+	maxImageNameLength = 255
+)
 
 // A user regex can capture anything, so captured values are validated
 // against the Docker reference grammar (github.com/distribution/reference):
@@ -165,8 +169,11 @@ func (r *patternResolver) pinRef(ref string, warns *[]string) string {
 	}
 	nameTag, pinned, isPinned := strings.Cut(ref, "@")
 	name, tag := splitImageTag(nameTag)
-	if !customImageNameRegex.MatchString(name) || (tag != "" && !customTagRegex.MatchString(tag)) {
-		*warns = append(*warns, fmt.Sprintf("custom pattern: %q is not an image reference", ref))
+	// The captured value comes from the scanned file: validate every part
+	// before using it in a request, a warning or the rewritten file.
+	if len(name) > maxImageNameLength || !customImageNameRegex.MatchString(name) || (tag != "" && !customTagRegex.MatchString(tag)) ||
+		(isPinned && !imageDigestRegex.MatchString(pinned)) {
+		*warns = append(*warns, fmt.Sprintf("custom pattern: %s is not an image reference", quoteUntrusted(ref)))
 		return ref
 	}
 	switch {

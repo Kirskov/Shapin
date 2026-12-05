@@ -88,7 +88,13 @@ func (r *githubResolver) pinActions(content string) (string, error) {
 	return (&actionPinner{name: "GitHub", cache: r.cache, resolve: r.fetchSHA}).pin(content)
 }
 
+// fetchSHA returns the commit SHA for a ref, validated so that a malicious or
+// broken server cannot get arbitrary text written into the scanned files.
 func (r *githubResolver) fetchSHA(repo, ref string) (string, error) {
+	return checkedCommitSHA(r.fetchSHAUnchecked(repo, ref))
+}
+
+func (r *githubResolver) fetchSHAUnchecked(repo, ref string) (string, error) {
 	// Try as a tag first (most common case in CI), then as a branch/commit.
 	sha, err := r.fetchTagSHA(repo, ref)
 	if err == nil {
