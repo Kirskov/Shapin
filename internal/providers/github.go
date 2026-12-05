@@ -42,10 +42,20 @@ func NewGitHubResolverWithClient(token string, client *http.Client) *githubResol
 
 func (r *githubResolver) Name() string { return "GitHub Actions" }
 
+// IsMatch matches workflow files and action metadata files (action.yml /
+// action.yaml at any depth, e.g. composite actions in .github/actions/ or at
+// the repository root). Action files under .forgejo/ are left to Forgejo:
+// their `uses:` refer to Forgejo actions, not GitHub ones.
 func (r *githubResolver) IsMatch(relPath string) bool {
 	dir := slashDir(relPath)
-	return (dir == githubWorkflowsDir || strings.HasPrefix(dir, githubWorkflowsDir+"/")) &&
-		isYAML(slashBase(relPath))
+	base := slashBase(relPath)
+	if dir == githubWorkflowsDir || strings.HasPrefix(dir, githubWorkflowsDir+"/") {
+		return isYAML(base)
+	}
+	if base != "action.yml" && base != "action.yaml" {
+		return false
+	}
+	return !strings.HasPrefix(relPath, ".forgejo/") && !strings.Contains(relPath, "/.forgejo/")
 }
 
 // Resolve replaces `uses: action@tag` and/or `image: name:tag` with pinned SHAs.

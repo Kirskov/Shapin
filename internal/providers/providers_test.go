@@ -82,6 +82,15 @@ func TestIsGitHubWorkflow(t *testing.T) {
 		{"workflows/ci.yml", false},
 		{gitlabCIYML, false},
 		{"src/main.go", false},
+		// action metadata files (composite actions)
+		{"action.yml", true},
+		{"action.yaml", true},
+		{".github/actions/setup/action.yml", true},
+		{"init/action.yml", true},
+		{".forgejo/actions/setup/action.yml", false},
+		{"sub/.forgejo/actions/x/action.yaml", false},
+		{"my-action.yml", false},
+		{"action.json", false},
 	}
 	for _, c := range cases {
 		if got := p.IsMatch(c.path); got != c.want {
@@ -1774,5 +1783,33 @@ func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Composite action metadata (action.yml) is pinned like a workflow; local
+// actions, docker:// references and the Dockerfile image are left alone.
+func TestGitHubResolverCompositeAction(t *testing.T) {
+	srv := newFakeGitHubServer(map[string]string{"v4": testFakeSHA})
+	defer srv.Close()
+	r := NewGitHubResolverWithClient("", &http.Client{Transport: rewriteHost(srv.URL)})
+
+	content := `name: Setup
+description: Composite action
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+    - uses: ./.github/actions/local
+    - uses: docker://alpine:3.20
+    - run: echo hi
+      shell: bash
+`
+	got, _, err := r.Resolve(content, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(content, "actions/checkout@v4", "actions/checkout@"+testFakeSHA+" # v4", 1)
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
