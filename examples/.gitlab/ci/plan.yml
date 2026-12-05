@@ -1,0 +1,10 @@
+# Shapin example — GitLab CI file with spec: inputs.
+spec:
+  inputs:
+    TF_IMAGE_DIGEST:
+      default: "1.9.0"
+      description: "SHA256 digest of hashicorp/terraform"
+---
+plan:
+  image: hashicorp/terraform@$[[ inputs.TF_IMAGE_DIGEST ]]
+  script: terraform plan

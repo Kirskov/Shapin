@@ -1,0 +1,11 @@
+# Shapin example — Forgejo Actions. Actions not found on --forgejo-host are
+# looked up on code.forgejo.org.
+on: push
+jobs:
+  test:
+    runs-on: docker
+    container:
+      image: node:20.11.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608 # v4.1.0

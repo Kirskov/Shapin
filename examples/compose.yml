@@ -1,0 +1,10 @@
+# Shapin example — Docker Compose.
+services:
+  db:
+    image: postgres:16.1
+  cache:
+    image: "redis:7.2-alpine"
+  shapin:
+    image: ghcr.io/kirskov/shapin@sha256:2ce2e2c75345fd4dc46a61068d6ef3ce24e5af5e33996f5518f200551122ae0c # ghcr.io/kirskov/shapin:v1.9.0   # already pinned (ghcr.io)
+  app:
+    build: .                                     # no image: nothing to pin

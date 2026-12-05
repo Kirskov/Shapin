@@ -1,0 +1,6 @@
+# Shapin example — Woodpecker CI.
+steps:
+  - name: build
+    image: golang:1.22.1
+    commands:
+      - go build ./...
