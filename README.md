@@ -27,6 +27,22 @@ For GitHub Actions, a token is strongly recommended (anonymous GitHub API access
 shapin --path ./myproject --github-token ghp_xxx --dry-run=false
 ```
 
+## Documentation
+
+| Guide | Contents |
+|---|---|
+| [Installation](docs/installation.md) | One-liner, manual download, Docker, verifying signatures and SLSA provenance, building from source |
+| [Usage](docs/usage.md) | Command examples, upgrading pinned refs, flags, output formats (JSON, SARIF), config file |
+| [CI integration](docs/ci.md) | `--check` mode and exit codes, GitHub Action, pre-commit hooks |
+| [Providers](docs/providers.md) | Supported files and what is pinned for GitHub Actions, GitLab CI, Forgejo, CircleCI, Bitbucket, Woodpecker, Dockerfile, Compose, Terraform |
+| [Custom files and patterns](docs/custom-patterns.md) | Scan your own files and pin images found by your own regexes |
+| [Tokens and rate limits](docs/tokens.md) | When a token is needed, and where each token is sent |
+| [Private registries](docs/private-registries.md) | `--registry-auth` and the rules on where credentials go |
+| [Limitations](docs/limitations.md) | What Shapin cannot pin |
+| [Dependencies](docs/dependencies.md) | How dependencies are selected and tracked |
+
+Project: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Governance](MAINTAINERS.md) · [Architecture](ARCHITECTURE.md)
+
 ## What it does
 
 | Reference type | Before | After |
@@ -60,22 +76,6 @@ Fail a pull request that adds an unpinned ref, with the GitHub Action:
 ```
 
 or locally, before each commit, with [pre-commit](docs/ci.md#pre-commit). See [CI integration](docs/ci.md) for `--check`, SARIF annotations, and Docker-based setups.
-
-## Documentation
-
-| Guide | Contents |
-|---|---|
-| [Installation](docs/installation.md) | One-liner, manual download, Docker, verifying signatures and SLSA provenance, building from source |
-| [Usage](docs/usage.md) | Command examples, upgrading pinned refs, flags, output formats (JSON, SARIF), config file |
-| [CI integration](docs/ci.md) | `--check` mode and exit codes, GitHub Action, pre-commit hooks |
-| [Providers](docs/providers.md) | Supported files and what is pinned for GitHub Actions, GitLab CI, Forgejo, CircleCI, Bitbucket, Woodpecker, Dockerfile, Compose, Terraform |
-| [Custom files and patterns](docs/custom-patterns.md) | Scan your own files and pin images found by your own regexes |
-| [Tokens and rate limits](docs/tokens.md) | When a token is needed, and where each token is sent |
-| [Private registries](docs/private-registries.md) | `--registry-auth` and the rules on where credentials go |
-| [Limitations](docs/limitations.md) | What Shapin cannot pin |
-| [Dependencies](docs/dependencies.md) | How dependencies are selected and tracked |
-
-Project: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Governance](MAINTAINERS.md) · [Architecture](ARCHITECTURE.md)
 
 ## Support
 
