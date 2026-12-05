@@ -25,6 +25,7 @@ type githubResolver struct {
 	client *http.Client
 	cache  *syncCache
 	docker *dockerResolver
+	update *UpdatePolicy // nil: updates disabled
 
 	// Set when the resolver serves another CI system whose actions come from
 	// github.com (Gitea Actions): provider name and file matcher.
@@ -82,6 +83,9 @@ func (r *githubResolver) Resolve(content string, pinActions, pinImages bool) (st
 	}
 	r.warnIfDrifted(content, &warns)
 	result, err := r.pinActions(content)
+	if err == nil && r.update != nil {
+		result = r.update.updatePinned(result, githubPinnedRegex, r.updateSource(), &warns)
+	}
 	return result, warns, err
 }
 

@@ -19,6 +19,7 @@ type forgejoResolver struct {
 	client *http.Client
 	cache  *syncCache
 	docker *dockerResolver
+	update *UpdatePolicy // nil: updates disabled
 
 	// Set when the resolver serves Gitea Actions on a Gitea/Forgejo
 	// instance: provider name, file matcher, and no code.forgejo.org
@@ -69,6 +70,9 @@ func (r *forgejoResolver) Resolve(content string, pinActions, pinImages bool) (s
 	}
 	r.warnIfDrifted(content, &warns)
 	result, err := r.pinActions(content)
+	if err == nil && r.update != nil {
+		result = r.update.updatePinned(result, githubPinnedRegex, r.updateSource(), &warns)
+	}
 	return result, warns, err
 }
 

@@ -46,7 +46,9 @@ Hashes are shortened for display. `--verbose` only affects the text format: JSON
 
 ## Upgrading pinned refs
 
-To upgrade a pinned ref to a newer version, update it and rerun `shapin`.
+Shapin can update pinned action, component and Terraform module refs for you, within a version level you choose: see [Updating pinned refs](updates.md). Updates are off by default.
+
+To upgrade a pinned ref by hand (or a Docker image), update it and rerun `shapin`.
 
 **Action / component refs** — change the SHA back to the new tag:
 
@@ -77,6 +79,9 @@ Then rerun `shapin --path .` to resolve the new digest.
 | `--check` | `false` | CI mode: never write files, exit `1` if any ref is unpinned, has drifted or cannot be verified |
 | `--pin-refs` | `true` | Pin `uses:`, `component:` and Terraform module `?ref=` refs to SHAs |
 | `--pin-images` | `true` | Pin Docker `image:` tags to digests |
+| `--update` | `none` | Update pinned refs to newer tags: `none`, `patch`, `minor` or `major` (see [Updating pinned refs](updates.md)) |
+| `--update-cooldown-days` | `0` | Only update to tags whose commit is at least this many days old |
+| `--update-ignore` | — | Comma-separated dependency names or glob patterns never updated |
 | `--verbose` | `false` | Text output: also list the refs that are already pinned, per file and line |
 | `--registry-auth` | `false` | Use the Docker CLI credentials for private registries (see [Private registries](private-registries.md#private-registries)); command line only |
 | `--exclude` | — | Comma-separated glob patterns of files to skip |
@@ -134,6 +139,7 @@ All flags can be set in a `.shapin.json` file at the root of your project. CLI f
   "dry-run": false,
   "pin-refs": true,
   "pin-images": false,
+  "update": "minor",
   "github-token": "ghp_...",
   "gitlab-host": "https://gitlab.mycompany.com",
   "exclude": [

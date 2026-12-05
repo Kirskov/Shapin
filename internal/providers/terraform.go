@@ -48,6 +48,7 @@ type terraformResolver struct {
 	cache       *syncCache               // "<repoURL>@<ref>" → sha
 	refsMu      sync.Mutex
 	refs        map[string]map[string]string // repoURL → advertised refs
+	update      *UpdatePolicy                // nil: updates disabled
 }
 
 // NewTerraformResolver returns a provider that pins Git module sources in
@@ -101,7 +102,11 @@ func (r *terraformResolver) Resolve(content string, pinActions, _ bool) (string,
 	}
 	var warns []string
 	r.warnIfDrifted(content, &warns)
-	return r.pinSources(content, &warns), warns, nil
+	content = r.pinSources(content, &warns)
+	if r.update != nil {
+		content = r.updateSources(content, &warns)
+	}
+	return content, warns, nil
 }
 
 func (r *terraformResolver) pinSources(content string, warns *[]string) string {

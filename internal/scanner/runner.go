@@ -53,6 +53,22 @@ func Run(cfg Config) error {
 		return err
 	}
 
+	// Updates are validated in every mode but never applied by --check, which
+	// only verifies that refs are pinned.
+	updatePolicy, err := providers.NewUpdatePolicy(cfg.Update, cfg.UpdateCooldownDays, cfg.UpdateIgnore)
+	if err != nil {
+		return err
+	}
+	if updatePolicy != nil && !cfg.Check {
+		for _, p := range providerList {
+			if u, ok := p.(interface {
+				UseUpdatePolicy(*providers.UpdatePolicy)
+			}); ok {
+				u.UseUpdatePolicy(updatePolicy)
+			}
+		}
+	}
+
 	if cfg.RegistryAuth {
 		if err := useRegistryCredentials(providerList); err != nil {
 			return err

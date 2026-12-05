@@ -46,6 +46,7 @@ type gitlabResolver struct {
 	client      *http.Client
 	cache       *syncCache
 	docker      *dockerResolver
+	update      *UpdatePolicy     // nil: updates disabled
 	tagMappings map[string]string // stem → image, merges builtins + user overrides
 }
 
@@ -614,6 +615,9 @@ func (r *gitlabResolver) Resolve(content string, pinActions, pinImages bool) (st
 		result, err = r.pinComponents(result)
 		if err != nil {
 			return result, warns, err
+		}
+		if r.update != nil {
+			result = r.update.updatePinned(result, gitlabPinnedComponentRegex, r.updateSource(), &warns)
 		}
 	}
 	return result, warns, nil
