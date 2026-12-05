@@ -81,7 +81,7 @@ const (
 	patternGHAction        = `(uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
 	patternGHPinned        = `uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
 	patternGLComponent     = `(component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
-	patternGLPinned        = `component:\s+([a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	patternGLPinned        = `component:\s+((?:\$CI_SERVER_(?:FQDN|HOST)/)?[a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
 	patternGLInputTag      = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
 	patternGLMappedVersion = `(?m)^(\s*)([A-Z0-9_]+):\s+(['"]?)([A-Za-z0-9][A-Za-z0-9._\-]*)(['"]?)[^\S\n]*$`
 
@@ -362,12 +362,17 @@ type driftChecker struct {
 	resolve func(ref, tag string) (string, error)
 	// repoPath optionally transforms the ref before passing it to resolve
 	repoPath func(ref string) string
+	// tagOf optionally extracts the tag from the version comment
+	tagOf func(ref, comment string) string
 }
 
 // checkAll scans content for pinned refs and warns about any that have drifted.
 func (d *driftChecker) checkAll(content string, warns *[]string) {
 	for _, parts := range d.pinnedRegex.FindAllStringSubmatch(content, -1) {
 		ref, pinnedSHA, tag := parts[1], parts[2], parts[3]
+		if d.tagOf != nil {
+			tag = d.tagOf(ref, tag)
+		}
 		lookupRef := ref
 		if d.repoPath != nil {
 			lookupRef = d.repoPath(ref)

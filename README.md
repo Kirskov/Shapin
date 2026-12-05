@@ -33,6 +33,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
 |---|---|
 | [Installation](docs/installation.md) | One-liner, manual download, Docker, verifying signatures and SLSA provenance, building from source |
 | [Usage](docs/usage.md) | Command examples, upgrading pinned refs, flags, output formats (JSON, SARIF), config file |
+| [Updating pinned refs](docs/updates.md) | Opt-in updates to newer tags: `patch`/`minor`/`major` levels, cooldown, excluded dependencies |
 | [CI integration](docs/ci.md) | `--check` mode and exit codes, GitHub Action, pre-commit hooks |
 | [Providers](docs/providers.md) | Supported files and what is pinned for GitHub Actions, GitLab CI, Forgejo, Gitea, CircleCI, Bitbucket, Woodpecker, Dockerfile, Compose, Terraform |
 | [Custom files and patterns](docs/custom-patterns.md) | Scan your own files and pin images found by your own regexes |

@@ -12,23 +12,27 @@ const defaultConfigFile = ".shapin.json"
 // ConfigFile is the structure of a .shapin.json config file.
 // All fields are optional; CLI flags take precedence over file values.
 type ConfigFile struct {
-	Path            *string           `json:"path"`
-	DryRun          *bool             `json:"dry-run"`
-	Check           *bool             `json:"check"`
-	Verbose         *bool             `json:"verbose"`
-	GitHubToken     *string           `json:"github-token"`
-	GitLabToken     *string           `json:"gitlab-token"`
-	GitLabHost      *string           `json:"gitlab-host"`
-	ForgejoHost     *string           `json:"forgejo-host"`
-	ForgejoToken    *string           `json:"forgejo-token"`
-	GiteaActionsURL *string           `json:"gitea-actions-url"`
-	GiteaToken      *string           `json:"gitea-token"`
-	PinActions      *bool             `json:"pin-refs"`
-	PinImages       *bool             `json:"pin-images"`
-	Exclude         []string          `json:"exclude"`
-	TagMappings     map[string]string `json:"tag-mappings"`
-	CustomFiles     []CustomFile      `json:"custom-files"`
-	CustomPatterns  []CustomPattern   `json:"custom-patterns"`
+	Path               *string           `json:"path"`
+	DryRun             *bool             `json:"dry-run"`
+	Check              *bool             `json:"check"`
+	Verbose            *bool             `json:"verbose"`
+	Update             *string           `json:"update"`
+	UpdateCooldownDays *int              `json:"update-cooldown-days"`
+	UpdateIgnore       []string          `json:"update-ignore"`
+	FailOnUpdate       *bool             `json:"fail-on-update"`
+	GitHubToken        *string           `json:"github-token"`
+	GitLabToken        *string           `json:"gitlab-token"`
+	GitLabHost         *string           `json:"gitlab-host"`
+	ForgejoHost        *string           `json:"forgejo-host"`
+	ForgejoToken       *string           `json:"forgejo-token"`
+	GiteaActionsURL    *string           `json:"gitea-actions-url"`
+	GiteaToken         *string           `json:"gitea-token"`
+	PinActions         *bool             `json:"pin-refs"`
+	PinImages          *bool             `json:"pin-images"`
+	Exclude            []string          `json:"exclude"`
+	TagMappings        map[string]string `json:"tag-mappings"`
+	CustomFiles        []CustomFile      `json:"custom-files"`
+	CustomPatterns     []CustomPattern   `json:"custom-patterns"`
 }
 
 // LoadConfigFile reads a .shapin.json file from the given path.
@@ -67,6 +71,14 @@ func (f *ConfigFile) ApplyTo(cfg *Config, set map[string]bool) {
 	applyBool(f.DryRun, &cfg.DryRun, set["dry-run"])
 	applyBool(f.Check, &cfg.Check, set["check"])
 	applyBool(f.Verbose, &cfg.Verbose, set["verbose"])
+	applyString(f.Update, &cfg.Update, set["update"])
+	applyBool(f.FailOnUpdate, &cfg.FailOnUpdate, set["fail-on-update"])
+	if f.UpdateCooldownDays != nil && !set["update-cooldown-days"] {
+		cfg.UpdateCooldownDays = *f.UpdateCooldownDays
+	}
+	if len(f.UpdateIgnore) > 0 && !set["update-ignore"] {
+		cfg.UpdateIgnore = f.UpdateIgnore
+	}
 	applyString(f.GitHubToken, &cfg.GitHubToken, set["github-token"])
 	applyString(f.GitLabToken, &cfg.GitLabToken, set["gitlab-token"])
 	applyString(f.GitLabHost, &cfg.GitLabHost, set["gitlab-host"])

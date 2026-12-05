@@ -42,6 +42,8 @@ go test ./internal/providers/ -fuzz=FuzzDockerResolveImages -fuzztime=30s
 
 No secrets or external services are required — all tests use fake HTTP servers via `net/http/httptest`.
 
+To try a change against real forges and registries, run Shapin on the fake CI files in [`examples/`](examples/README.md), which cover every provider.
+
 ### What the tests cover
 
 | Package | What is tested |

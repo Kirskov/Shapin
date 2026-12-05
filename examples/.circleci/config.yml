@@ -1,0 +1,11 @@
+# Shapin example — CircleCI. Orbs have no SHA to pin: only images are pinned.
+version: 2.1
+orbs:
+  node: circleci/node@5.2.0
+jobs:
+  test:
+    docker:
+      - image: cimg/node:20.11.0
+      - image: cimg/postgres@sha256:50c9d8ad23e627702679fd5a23c426b9446573252665b06b2cb6ab1f7b5c92b7 # cimg/postgres:15.2
+    steps:
+      - checkout

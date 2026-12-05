@@ -42,6 +42,7 @@ type dockerResolver struct {
 	client *http.Client
 	cache  syncCache
 	creds  *RegistryCredentials // nil: anonymous access only
+	update *UpdatePolicy        // nil: updates disabled
 }
 
 // registryAuth carries the credentials available for one registry.
@@ -189,6 +190,12 @@ func (d *dockerResolver) warnIfDrifted(content string, warns *[]string) {
 		pinnedRegex: dockerPinnedRegex,
 		kind:        "image",
 		resolve:     d.cachedDigest,
+		// The version comment names the image too (`# node:22`): only the
+		// part after "<image>:" is the tag.
+		tagOf: func(image, comment string) string {
+			tag, _ := strings.CutPrefix(comment, image+":")
+			return tag
+		},
 	}).checkAll(content, warns)
 }
 

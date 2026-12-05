@@ -1,0 +1,9 @@
+{
+  "custom-files": [
+    { "glob": "ci/**/*.yml", "as": "github" },
+    { "glob": "images/*.df", "as": "dockerfile" }
+  ],
+  "custom-patterns": [
+    { "files": "Makefile", "image": "(?m)^IMAGE \\?= (?P<image>\\S+)$" }
+  ]
+}

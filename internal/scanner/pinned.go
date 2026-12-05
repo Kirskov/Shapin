@@ -50,6 +50,33 @@ func findPinned(content string) []pinnedRef {
 	return refs
 }
 
+// changeLabel describes the changes from original to updated, for the diff
+// header: "pinned" when unpinned refs were pinned, "updated" when pinned refs
+// moved to another version, or both. A replaced line that was already pinned
+// is an update; comment lines (the Dockerfile tag comment) are not counted.
+func changeLabel(original, updated string) string {
+	pinned, upd := false, false
+	diffLines(original, updated, func(_ int, o, _ string) {
+		line := strings.TrimSpace(o)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
+			return
+		}
+		if pinnedLineRegex.MatchString(line) {
+			upd = true
+		} else {
+			pinned = true
+		}
+	})
+	switch {
+	case pinned && upd:
+		return "pinned, updated"
+	case upd:
+		return "updated"
+	default:
+		return "pinned"
+	}
+}
+
 // shortenHashes abbreviates commit SHAs and digests for display.
 func shortenHashes(s string) string {
 	return longHashRegex.ReplaceAllStringFunc(s, func(h string) string {

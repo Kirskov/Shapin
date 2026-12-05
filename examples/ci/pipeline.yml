@@ -1,0 +1,7 @@
+# Shapin example — a file outside the standard paths, scanned as a GitHub
+# workflow through "custom-files" in examples/.shapin.json.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4

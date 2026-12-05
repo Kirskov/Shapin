@@ -53,6 +53,25 @@ func Run(cfg Config) error {
 		return err
 	}
 
+	// Updates are validated in every mode. --check only verifies that refs
+	// are pinned, unless --fail-on-update also makes available updates fail.
+	updatePolicy, err := providers.NewUpdatePolicy(cfg.Update, cfg.UpdateCooldownDays, cfg.UpdateIgnore)
+	if err != nil {
+		return err
+	}
+	if cfg.FailOnUpdate && (!cfg.Check || updatePolicy == nil) {
+		return fmt.Errorf("--fail-on-update requires --check and --update patch, minor or major")
+	}
+	if updatePolicy != nil && (!cfg.Check || cfg.FailOnUpdate) {
+		for _, p := range providerList {
+			if u, ok := p.(interface {
+				UseUpdatePolicy(*providers.UpdatePolicy)
+			}); ok {
+				u.UseUpdatePolicy(updatePolicy)
+			}
+		}
+	}
+
 	if cfg.RegistryAuth {
 		if err := useRegistryCredentials(providerList); err != nil {
 			return err
@@ -174,7 +193,7 @@ func Run(cfg Config) error {
 	}
 
 	if cfg.Check {
-		return checkResult(len(changes), len(allWarnings), fileErrors)
+		return checkResult(len(changes), len(allWarnings), fileErrors, cfg.FailOnUpdate)
 	}
 	return nil
 }
@@ -261,12 +280,16 @@ func useRegistryCredentials(providerList []contract.Provider) error {
 var ErrCheckFailed = errors.New("check failed")
 
 // checkResult turns the scan counters into the check-mode verdict.
-func checkResult(changedFiles, warnings, fileErrors int) error {
+// withUpdates is set by --fail-on-update: changed files may then hold
+// available updates as well as unpinned refs.
+func checkResult(changedFiles, warnings, fileErrors int, withUpdates bool) error {
 	if changedFiles == 0 && warnings == 0 && fileErrors == 0 {
 		return nil
 	}
 	var reasons []string
-	if changedFiles > 0 {
+	if changedFiles > 0 && withUpdates {
+		reasons = append(reasons, fmt.Sprintf("%d file(s) with unpinned refs or available updates", changedFiles))
+	} else if changedFiles > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d file(s) with unpinned refs", changedFiles))
 	}
 	if warnings > 0 {
@@ -276,7 +299,9 @@ func checkResult(changedFiles, warnings, fileErrors int) error {
 		reasons = append(reasons, fmt.Sprintf("%d file(s) could not be processed", fileErrors))
 	}
 	msg := strings.Join(reasons, ", ")
-	if changedFiles > 0 {
+	if changedFiles > 0 && withUpdates {
+		msg += " — run with --update and --dry-run=false to apply them"
+	} else if changedFiles > 0 {
 		msg += " — run with --dry-run=false to pin them"
 	}
 	return fmt.Errorf("%w: %s", ErrCheckFailed, msg)
@@ -489,7 +514,7 @@ func processFile(path, root string, providers []contract.Provider, opts processO
 func printDiff(out io.Writer, path, original, updated string) {
 	reset := providers.Ansi(providers.AnsiReset)
 	fmt.Fprintf(out, "\n%s%s--- %s%s\n", providers.Ansi(providers.AnsiBold), providers.Ansi(providers.AnsiCyan), path, reset)
-	fmt.Fprintf(out, "%s%s+++ %s (pinned)%s\n", providers.Ansi(providers.AnsiBold), providers.Ansi(providers.AnsiCyan), path, reset)
+	fmt.Fprintf(out, "%s%s+++ %s (%s)%s\n", providers.Ansi(providers.AnsiBold), providers.Ansi(providers.AnsiCyan), path, changeLabel(original, updated), reset)
 	diffLines(original, updated, func(_ int, o, u string) {
 		if o != "" {
 			fmt.Fprintf(out, "%s-%s%s\n", providers.Ansi(providers.AnsiRed), o, reset)

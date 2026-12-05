@@ -20,7 +20,8 @@ func (r *imageOnlyResolver) Resolve(content string, _, pinImages bool) (string, 
 		return content, nil, nil
 	}
 	var warns []string
-	return r.docker.resolveImages(content, &warns), warns, nil
+	content = r.docker.resolveImages(content, &warns)
+	return r.docker.updateImages(content, &warns), warns, nil
 }
 
 // setClient allows tests to inject a fake HTTP client into the docker resolver.

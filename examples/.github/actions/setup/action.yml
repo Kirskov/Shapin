@@ -1,0 +1,8 @@
+# Shapin example — composite action.
+name: setup
+description: Composite action whose steps are pinned
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4.0.0
+    - uses: actions/cache@13aacd865c20de90d75de3b17ebe84f7a17d57d2 # v4.0.0

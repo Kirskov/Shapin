@@ -120,3 +120,21 @@ func TestIsGitHubURL(t *testing.T) {
 		}
 	}
 }
+
+// Updates on a self-hosted Gitea instance list tags on that instance only,
+// like pinning: no code.forgejo.org fallback.
+func TestGiteaSelfHostedUpdateNoFallback(t *testing.T) {
+	mux := giteaRefsAPI(strings.Repeat("b", 40))
+	r := NewGiteaResolver("https://gitea.example", "", "").(*forgejoResolver)
+	r.client = &http.Client{Transport: mux}
+	r.UseUpdatePolicy(mustPolicy(t, UpdateMajor, 0))
+
+	in := "    - uses: actions/checkout@" + strings.Repeat("a", 40) + " # v4.0.0\n"
+	out, warns, _ := r.Resolve(in, true, false)
+	if out != in || len(warns) == 0 {
+		t.Errorf("expected no update and a listing warning, got warns=%v\n%s", warns, out)
+	}
+	if mux.contacted("code.forgejo.org") {
+		t.Error("tag listing fell back to code.forgejo.org")
+	}
+}

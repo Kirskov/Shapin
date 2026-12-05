@@ -85,6 +85,10 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	giteaToken := fs.String("gitea-token", "", "Gitea API token, sent only to --gitea-actions-url (default: $GITEA_TOKEN)")
 	pinActions := fs.Bool("pin-refs", true, "pin CI component/action and Terraform module refs to SHAs")
 	pinImages := fs.Bool("pin-images", true, "pin Docker image: tags to digests")
+	update := fs.String("update", providers.UpdateNone, "update pinned refs and images to newer tags, up to this level: none, patch, minor, major")
+	updateCooldown := fs.Int("update-cooldown-days", 0, "with --update: only move to tags at least this many days old (not supported for Terraform modules and images)")
+	failOnUpdate := fs.Bool("fail-on-update", false, "with --check and --update: also fail when a pinned ref or image has an allowed update")
+	updateIgnore := fs.String("update-ignore", "", "with --update: comma-separated dependencies never updated (e.g. 'actions/checkout,my-org/*')")
 	verbose := fs.Bool("verbose", false, "text output: also list the refs that are already pinned")
 	registryAuth := fs.Bool("registry-auth", false, "use the Docker CLI credentials ($DOCKER_CONFIG or ~/.docker/config.json) for private registries; each credential is sent only to its own registry")
 	exclude := fs.String("exclude", "", "comma-separated glob patterns to exclude (e.g. '.github/workflows/skip.yml')")
@@ -116,24 +120,28 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	fs.Visit(func(f *flag.Flag) { explicitly[f.Name] = true })
 
 	cfg = scanner.Config{
-		Path:            *path,
-		DryRun:          *dryRun,
-		Check:           *check,
-		GitHubToken:     *githubToken,
-		GitLabToken:     *gitlabToken,
-		GitLabHost:      *gitlabHost,
-		ForgejoHost:     *forgejoHost,
-		ForgejoToken:    *forgejoToken,
-		GiteaActionsURL: *giteaActionsURL,
-		GiteaToken:      *giteaToken,
-		PinActions:      *pinActions,
-		PinImages:       *pinImages,
-		Verbose:         *verbose,
-		RegistryAuth:    *registryAuth, // deliberately not settable from the config file
-		Exclude:         splitPatterns(*exclude),
-		Output:          *output,
-		Format:          *format,
-		Version:         Version,
+		Path:               *path,
+		DryRun:             *dryRun,
+		Check:              *check,
+		GitHubToken:        *githubToken,
+		GitLabToken:        *gitlabToken,
+		GitLabHost:         *gitlabHost,
+		ForgejoHost:        *forgejoHost,
+		ForgejoToken:       *forgejoToken,
+		GiteaActionsURL:    *giteaActionsURL,
+		GiteaToken:         *giteaToken,
+		PinActions:         *pinActions,
+		PinImages:          *pinImages,
+		Verbose:            *verbose,
+		Update:             *update,
+		UpdateCooldownDays: *updateCooldown,
+		UpdateIgnore:       splitPatterns(*updateIgnore),
+		FailOnUpdate:       *failOnUpdate,
+		RegistryAuth:       *registryAuth, // deliberately not settable from the config file
+		Exclude:            splitPatterns(*exclude),
+		Output:             *output,
+		Format:             *format,
+		Version:            Version,
 	}
 
 	cfgFile, err := scanner.LoadConfigFile(*configPath)

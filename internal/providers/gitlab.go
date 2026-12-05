@@ -46,6 +46,7 @@ type gitlabResolver struct {
 	client      *http.Client
 	cache       *syncCache
 	docker      *dockerResolver
+	update      *UpdatePolicy     // nil: updates disabled
 	tagMappings map[string]string // stem → image, merges builtins + user overrides
 }
 
@@ -497,6 +498,7 @@ func (r *gitlabResolver) warnIfDrifted(content string, warns *[]string) {
 		pinnedRegex: gitlabPinnedComponentRegex,
 		kind:        "ref",
 		resolve:     cachedResolver(r.cache, "component:", r.fetchComponentSHA),
+		repoPath:    r.resolveHostVar, // $CI_SERVER_FQDN/… → gitlab.com/…
 	}).checkAll(content, warns)
 }
 
@@ -604,6 +606,7 @@ func (r *gitlabResolver) Resolve(content string, pinActions, pinImages bool) (st
 		result = r.docker.resolveImages(result, &warns)
 		result = r.docker.resolveImageNames(result, &warns)
 		result = r.docker.resolveServices(result, &warns)
+		result = r.docker.updateImages(result, &warns)
 		result = r.resolveComponentInputs(result, &warns)
 		result = r.resolveMappedVersionInputs(result, &warns)
 		result = r.resolveSpecInputs(result, &warns)
@@ -614,6 +617,9 @@ func (r *gitlabResolver) Resolve(content string, pinActions, pinImages bool) (st
 		result, err = r.pinComponents(result)
 		if err != nil {
 			return result, warns, err
+		}
+		if r.update != nil {
+			result = r.update.updatePinned(result, gitlabPinnedComponentRegex, r.updateSource(), &warns)
 		}
 	}
 	return result, warns, nil

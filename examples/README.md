@@ -1,0 +1,53 @@
+# Examples
+
+Fake CI files covering every provider. Use them to see what Shapin does, or to test a change against real registries and forges. Nothing here runs: GitHub, Forgejo and the other CI systems only read these paths at the root of a repository.
+
+Each file mixes three kinds of entries:
+
+- **unpinned refs and images**, which Shapin pins;
+- **refs and images already pinned to old versions**, which are checked for drift and moved by `--update`;
+- **cases left as is**, which are local actions, branch refs, `latest`, `FROM scratch`, `slsa-github-generator`, Terraform registry modules, orbs and pipes.
+
+| File | Provider |
+|---|---|
+| `.github/workflows/ci.yml` | GitHub Actions: actions, sub-directory action, reusable workflow, container and service images |
+| `.github/actions/setup/action.yml` | GitHub composite action |
+| `.forgejo/workflows/ci.yml` | Forgejo Actions (fallback to code.forgejo.org) |
+| `.gitea/workflows/ci.yml`, `.gitea/actions/setup/action.yml` | Gitea Actions (resolved on github.com, or on `--gitea-actions-url`) |
+| `.gitlab-ci.yml` | GitLab CI: components, `$CI_SERVER_FQDN`, version inputs, `image: name:`, services, Dependency Proxy |
+| `.gitlab/ci/plan.yml` | GitLab `spec: inputs:` default |
+| `.circleci/config.yml` | CircleCI |
+| `bitbucket-pipelines.yml` | Bitbucket Pipelines |
+| `.woodpecker.yml`, `.woodpecker/deploy.yml` | Woodpecker CI |
+| `images/app.df`, `images/debug.df` | Dockerfile: `ARG` tag, `--platform`, `AS` alias, variants. They are read as Dockerfiles through `custom-files`; the `.df` name keeps OpenSSF Scorecard from flagging their deliberately unpinned images |
+| `compose.yml` | Docker Compose, including a ghcr.io image |
+| `terraform/main.tf` | Terraform Git module sources: `git::https`, `github.com` shorthand, `//subdir`, single-line block |
+| `ci/pipeline.yml`, `Makefile` | `custom-files` and `custom-patterns` from `examples/.shapin.json` |
+
+Do not add files named `Dockerfile*` or `*.dockerfile` here: Scorecard scans Dockerfiles anywhere in the repository and would report their unpinned images.
+
+## Running
+
+Run from this directory, so that `examples/.shapin.json` (custom files and patterns) is loaded. Set `GITHUB_TOKEN`: the anonymous GitHub API limit of 60 requests per hour is quickly reached.
+
+```bash
+cd examples
+
+# What would be pinned (dry run, writes nothing)
+go run ../cmd/shapin
+
+# Updates too, by level
+go run ../cmd/shapin --update patch
+go run ../cmd/shapin --update minor
+go run ../cmd/shapin --update major --update-ignore 'actions/*,postgres'
+
+# CI gate: exits 1 (unpinned refs, 'latest', branch ref)
+go run ../cmd/shapin --check
+
+# CI gate that also fails on available updates
+go run ../cmd/shapin --check --update minor --fail-on-update
+```
+
+Avoid `--dry-run=false` here, or restore the files afterwards with `git checkout -- .`.
+
+These files are excluded from the repository's own `shapin --check` by the `exclude` patterns of the root `.shapin.json`. `TestExamplesExcludedFromSelfCheck` fails if a file is added deeper than those patterns reach.

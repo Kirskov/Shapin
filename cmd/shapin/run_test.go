@@ -35,6 +35,7 @@ func TestParseConfigDefaults(t *testing.T) {
 	want := scanner.Config{
 		Path: ".", DryRun: true, GitLabHost: "https://gitlab.com",
 		PinActions: true, PinImages: true, Format: scanner.FormatText, Version: Version,
+		Update: "none",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("defaults:\n got %+v\nwant %+v", cfg, want)
@@ -226,5 +227,32 @@ func TestParseConfigGitea(t *testing.T) {
 	cfg, _, _, _ = parse(t, []string{"--gitea-token", "flag-gt"}, map[string]string{"GITEA_TOKEN": "env-gt"})
 	if cfg.GiteaToken != "flag-gt" || cfg.GiteaActionsURL != "" {
 		t.Errorf("flag must win over the environment: %+v", cfg)
+	}
+}
+
+func TestParseConfigUpdate(t *testing.T) {
+	cfg, _, err, _ := parse(t, []string{"--update", "minor", "--update-cooldown-days", "3", "--update-ignore", "actions/checkout, my-org/*"}, nil)
+	if err != nil || cfg.Update != "minor" || cfg.UpdateCooldownDays != 3 ||
+		!reflect.DeepEqual(cfg.UpdateIgnore, []string{"actions/checkout", "my-org/*"}) {
+		t.Errorf("update flags not applied: err=%v cfg=%+v", err, cfg)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(".shapin.json", []byte(`{"update":"patch","update-cooldown-days":7,"update-ignore":["a/b"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cfg, _, err = parseConfig(nil, &stderr, env(nil))
+	if err != nil || cfg.Update != "patch" || cfg.UpdateCooldownDays != 7 || !reflect.DeepEqual(cfg.UpdateIgnore, []string{"a/b"}) {
+		t.Errorf("update settings from config file not applied: err=%v cfg=%+v", err, cfg)
+	}
+	if cfg, _, _ = parseConfig([]string{"--update", "none"}, &stderr, env(nil)); cfg.Update != "none" {
+		t.Error("CLI must win over the config file")
+	}
+}
+
+func TestParseConfigFailOnUpdate(t *testing.T) {
+	cfg, _, err, _ := parse(t, []string{"--check", "--update", "minor", "--fail-on-update"}, nil)
+	if err != nil || !cfg.FailOnUpdate {
+		t.Errorf("--fail-on-update not applied: err=%v cfg=%+v", err, cfg)
 	}
 }

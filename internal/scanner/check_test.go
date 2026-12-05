@@ -71,10 +71,10 @@ func TestCheckNeverWrites(t *testing.T) {
 }
 
 func TestCheckResult(t *testing.T) {
-	if err := checkResult(0, 0, 0); err != nil {
+	if err := checkResult(0, 0, 0, false); err != nil {
 		t.Errorf("clean scan should pass, got %v", err)
 	}
-	err := checkResult(2, 1, 1)
+	err := checkResult(2, 1, 1, false)
 	if !errors.Is(err, ErrCheckFailed) {
 		t.Fatalf("expected ErrCheckFailed, got %v", err)
 	}
