@@ -198,3 +198,21 @@ func TestRegistryAuthIsCommandLineOnly(t *testing.T) {
 		t.Fatalf("--registry-auth not applied: err=%v cfg=%+v", err, cfg)
 	}
 }
+
+func TestParseConfigVerbose(t *testing.T) {
+	cfg, _, err, _ := parse(t, []string{"--verbose"}, nil)
+	if err != nil || !cfg.Verbose {
+		t.Errorf("--verbose not applied: err=%v cfg=%+v", err, cfg)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(".shapin.json", []byte(`{"verbose":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if cfg, _, err := parseConfig(nil, &stderr, env(nil)); err != nil || !cfg.Verbose {
+		t.Errorf("verbose from config file not applied: err=%v", err)
+	}
+	if cfg, _, _ := parseConfig([]string{"--verbose=false"}, &stderr, env(nil)); cfg.Verbose {
+		t.Error("CLI must win over the config file")
+	}
+}

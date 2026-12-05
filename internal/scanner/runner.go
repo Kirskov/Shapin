@@ -88,6 +88,7 @@ func Run(cfg Config) error {
 		warns  []string
 		err    error
 		output bytes.Buffer
+		pinned []pinnedRef
 	}
 	results := make([]fileResult, len(files))
 
@@ -109,6 +110,7 @@ func Run(cfg Config) error {
 				pinImages:  cfg.PinImages,
 				format:     format,
 				out:        &res.output,
+				pinned:     &res.pinned,
 			})
 		}(&results[i], file)
 	}
@@ -119,9 +121,13 @@ func Run(cfg Config) error {
 		fileErrors  int
 		changes     []FileChange
 		allWarnings []fileWarning
+		pinned      = make([][]pinnedRef, len(results))
+		pinnedCount int
 	)
 	for i := range results {
 		res := &results[i]
+		pinned[i] = res.pinned
+		pinnedCount += len(res.pinned)
 		if _, err := res.output.WriteTo(out); err != nil {
 			return fmt.Errorf("writing output: %w", err)
 		}
@@ -149,13 +155,17 @@ func Run(cfg Config) error {
 	case FormatSARIF:
 		renderErr = renderSARIF(out, changes, cfg.Version)
 	default:
+		if cfg.Verbose {
+			printPinned(out, files, pinned)
+		}
 		switch {
 		case cfg.Check && anyChanged:
 			fmt.Fprintln(out, "\n(check) No files were modified.")
 		case cfg.DryRun && anyChanged:
 			fmt.Fprintln(out, "\n(dry-run) No files were modified.")
 		case !anyChanged:
-			fmt.Fprintln(out, noChangeMessage(cfg.PinActions, cfg.PinImages, fileErrors, len(allWarnings)))
+			fmt.Fprintln(out, noChangeMessage(cfg.PinActions, cfg.PinImages, fileErrors, len(allWarnings),
+				pinnedSummary(pinnedCount, len(files), cfg.Verbose)))
 		}
 	}
 	if renderErr != nil {
@@ -289,14 +299,29 @@ type fileWarning struct {
 // noChangeMessage explains why no file was changed. Failures come first: a
 // file that could not be processed, or a ref that could not be resolved, is
 // not "already pinned".
-func noChangeMessage(pinActions, pinImages bool, fileErrors, warnings int) string {
+func noChangeMessage(pinActions, pinImages bool, fileErrors, warnings int, summary string) string {
 	switch {
 	case fileErrors > 0:
 		return fmt.Sprintf("No changes — %d file(s) could not be processed (see the warn: lines above).", fileErrors)
 	case warnings > 0:
 		return fmt.Sprintf("No changes — %d warning(s) to review (see below).", warnings)
 	}
-	return nothingToDoMessage(pinActions, pinImages)
+	if msg := nothingToDoMessage(pinActions, pinImages); msg != "" {
+		return msg
+	}
+	return summary
+}
+
+// pinnedSummary is the message for a run where every ref is already pinned.
+func pinnedSummary(pinnedRefs, scannedFiles int, verbose bool) string {
+	if pinnedRefs == 0 {
+		return fmt.Sprintf("Nothing to pin — no refs found in %d file(s).", scannedFiles)
+	}
+	msg := fmt.Sprintf("Everything already pinned — %d ref(s) in %d file(s).", pinnedRefs, scannedFiles)
+	if !verbose {
+		msg += " Run with --verbose to list them."
+	}
+	return msg
 }
 
 func nothingToDoMessage(pinActions, pinImages bool) string {
@@ -308,7 +333,7 @@ func nothingToDoMessage(pinActions, pinImages bool) string {
 	case !pinActions:
 		return "Nothing to do — ref pinning is disabled (--pin-refs=false)."
 	default:
-		return "Everything already pinned — nothing to do."
+		return "" // pinning enabled: the caller reports what was found
 	}
 }
 
@@ -407,6 +432,7 @@ type processOpts struct {
 	pinImages  bool
 	format     string
 	out        io.Writer
+	pinned     *[]pinnedRef // if set, receives the lines already pinned before this run
 }
 
 // processFile resolves refs in a single file and writes it (or prints a diff in dry-run mode).
@@ -427,6 +453,9 @@ func processFile(path, root string, providers []contract.Provider, opts processO
 		return nil, nil, err
 	}
 	original := string(raw)
+	if opts.pinned != nil {
+		*opts.pinned = findPinned(original)
+	}
 
 	updated, warns, err := matched.Resolve(original, opts.pinActions, opts.pinImages)
 	if err != nil {

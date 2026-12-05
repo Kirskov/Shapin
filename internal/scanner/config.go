@@ -6,6 +6,7 @@ type Config struct {
 	DryRun         bool
 	Check          bool // never write; Run returns ErrCheckFailed unless everything is pinned
 	RegistryAuth   bool // send Docker config credentials to the matching registries (CLI only)
+	Verbose        bool // text output: list the refs that are already pinned
 	GitHubToken    string
 	GitLabToken    string
 	GitLabHost     string

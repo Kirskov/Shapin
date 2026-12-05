@@ -42,11 +42,11 @@ func TestNothingToDoMessage(t *testing.T) {
 		{false, false, "both --pin-refs and --pin-images are disabled"},
 		{true, false, "--pin-images=false"},
 		{false, true, "--pin-refs=false"},
-		{true, true, "Everything already pinned"},
+		{true, true, ""}, // pinning enabled: the summary comes from pinnedSummary
 	}
 	for _, c := range cases {
 		msg := nothingToDoMessage(c.pinActions, c.pinImages)
-		if !strings.Contains(msg, c.want) {
+		if (c.want == "") != (msg == "") || !strings.Contains(msg, c.want) {
 			t.Errorf("nothingToDoMessage(%v,%v) = %q, want substring %q", c.pinActions, c.pinImages, msg, c.want)
 		}
 	}
@@ -497,7 +497,7 @@ func TestNoChangeMessage(t *testing.T) {
 		{1, 3, "1 file(s) could not be processed"},
 	}
 	for _, c := range cases {
-		if msg := noChangeMessage(true, true, c.fileErrors, c.warnings); !strings.Contains(msg, c.want) {
+		if msg := noChangeMessage(true, true, c.fileErrors, c.warnings, "Everything already pinned — 3 ref(s) in 2 file(s)."); !strings.Contains(msg, c.want) {
 			t.Errorf("noChangeMessage(%d, %d) = %q, want substring %q", c.fileErrors, c.warnings, msg, c.want)
 		}
 	}

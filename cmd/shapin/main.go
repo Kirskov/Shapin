@@ -83,6 +83,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	forgejoToken := fs.String("forgejo-token", "", "Forgejo API token (default: $FORGEJO_TOKEN)")
 	pinActions := fs.Bool("pin-refs", true, "pin CI component/action and Terraform module refs to SHAs")
 	pinImages := fs.Bool("pin-images", true, "pin Docker image: tags to digests")
+	verbose := fs.Bool("verbose", false, "text output: also list the refs that are already pinned")
 	registryAuth := fs.Bool("registry-auth", false, "use the Docker CLI credentials ($DOCKER_CONFIG or ~/.docker/config.json) for private registries; each credential is sent only to its own registry")
 	exclude := fs.String("exclude", "", "comma-separated glob patterns to exclude (e.g. '.github/workflows/skip.yml')")
 	output := fs.String("output", "", "write output to file instead of stdout")
@@ -123,6 +124,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 		ForgejoToken: *forgejoToken,
 		PinActions:   *pinActions,
 		PinImages:    *pinImages,
+		Verbose:      *verbose,
 		RegistryAuth: *registryAuth, // deliberately not settable from the config file
 		Exclude:      splitPatterns(*exclude),
 		Output:       *output,

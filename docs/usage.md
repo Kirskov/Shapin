@@ -26,6 +26,24 @@ shapin --path ./myproject --github-token ghp_xxx --gitlab-token glpat_xxx
 shapin --path ./myproject --gitlab-host https://gitlab.mycompany.com --gitlab-token glpat_xxx
 ```
 
+## Listing what is already pinned
+
+A run that changes nothing reports how many refs are already pinned. Add `--verbose` (or `"verbose": true` in `.shapin.json`) to list them, with their line and original tag:
+
+```text
+$ shapin --path . --verbose
+
+Already pinned:
+  .github/workflows/ci.yml
+      18  uses: actions/checkout@3d3c42e5aac5… # v7.0.1
+      20  uses: actions/setup-go@d8cbb8045d7f… # v7.1.0
+  Dockerfile
+       2  FROM golang@sha256:f70850ef6ce3…  # golang:1.27.4-alpine
+Everything already pinned — 3 ref(s) in 2 file(s).
+```
+
+Hashes are shortened for display. `--verbose` only affects the text format: JSON and SARIF output are unchanged.
+
 ## Upgrading pinned refs
 
 To upgrade a pinned ref to a newer version, update it and rerun `shapin`.
@@ -59,6 +77,7 @@ Then rerun `shapin --path .` to resolve the new digest.
 | `--check` | `false` | CI mode: never write files, exit `1` if any ref is unpinned, has drifted or cannot be verified |
 | `--pin-refs` | `true` | Pin `uses:`, `component:` and Terraform module `?ref=` refs to SHAs |
 | `--pin-images` | `true` | Pin Docker `image:` tags to digests |
+| `--verbose` | `false` | Text output: also list the refs that are already pinned, per file and line |
 | `--registry-auth` | `false` | Use the Docker CLI credentials for private registries (see [Private registries](private-registries.md#private-registries)); command line only |
 | `--exclude` | — | Comma-separated glob patterns of files to skip |
 | `--config` | `.shapin.json` | Path to config file |
