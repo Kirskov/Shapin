@@ -17,11 +17,13 @@ func newRegressionDocker() *dockerResolver {
 }
 
 // Image refs that are only partially matched by the image regex must not be
-// rewritten: a registry with a port, or a tag already followed by a digest.
+// rewritten: a tag already followed by a digest, or a registry with a port
+// but no tag.
 func TestPinImageRefsSkipsPartialMatches(t *testing.T) {
 	d := newRegressionDocker()
 	for _, content := range []string{
-		"    image: localhost:5000/app:1.0\n",
+		"    image: localhost:5000/app\n",
+		"    image: localhost:5000/app@sha256:aaaa\n",
 		"    image: node:20-alpine@sha256:aaaa\n",
 		"    image: \"node:20@sha256:aaaa\"\n",
 	} {

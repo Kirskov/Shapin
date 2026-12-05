@@ -119,9 +119,8 @@ func isServicesKey(trimmed string) bool {
 // pinImageRefs pins all image references matched by re in content.
 //
 // A match immediately followed by '@', ':' or '/' is only a fragment of a
-// longer reference — e.g. `localhost:5000/app:1.0` (registry with port) or
-// `node:20@sha256:...` (already pinned) — and is left untouched rather than
-// being rewritten into a broken reference.
+// longer reference — e.g. `node:20@sha256:...` (already pinned) — and is left
+// untouched rather than being rewritten into a broken reference.
 func (d *dockerResolver) pinImageRefs(re *regexp.Regexp, content string, warns *[]string) string {
 	var b strings.Builder
 	last := 0

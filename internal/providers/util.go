@@ -66,19 +66,23 @@ func stripDependencyProxyPrefix(imageRef string) (string, bool) {
 // Regex pattern constants — centralised so no pattern is duplicated across files.
 const (
 	patternSHA          = `^[0-9a-f]{40}$`
-	patternDockerImage  = `(?m)^([^#\n]*image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?)`
-	patternDockerName   = `(?m)^([^#\n]*name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?)`
-	patternGLService    = `(?m)^([\t ]*-[\t ]+['"]?)()([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?[\t ]*)$`
-	patternDockerPinned = `image:\s+['"]?([a-zA-Z0-9_.\-/]+)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
-	patternFromLine     = `(?m)^(FROM[ \t]+` + patternFromFlags + `)([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
-	patternFromPinned   = `(?m)^#\s+([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)\r?\nFROM[ \t]+` + patternFromFlags + `[a-zA-Z0-9_.\-/]+@(sha256:[0-9a-f]+)`
+	patternDockerImage  = `(?m)^([^#\n]*image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
+	patternDockerName   = `(?m)^([^#\n]*name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
+	patternGLService    = `(?m)^([\t ]*-[\t ]+['"]?)()(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?[\t ]*)$`
+	patternDockerPinned = `image:\s+['"]?(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
+	patternFromLine     = `(?m)^(FROM[ \t]+` + patternFromFlags + `)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
+	patternFromPinned   = `(?m)^#\s+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)\r?\nFROM[ \t]+` + patternFromFlags + patternImageName + `@(sha256:[0-9a-f]+)`
+	// patternImageName matches an image name, optionally prefixed by a
+	// registry with a port (`registry.local:5000/app`). The port is only
+	// consumed when followed by `/`, so `node:20` still splits into name/tag.
+	patternImageName = `(?:[a-zA-Z0-9.\-]+:[0-9]+/)?[a-zA-Z0-9_.\-/]+`
 	// patternFromFlags matches FROM flags such as `--platform=$BUILDPLATFORM `.
 	patternFromFlags       = `(?:--[a-zA-Z-]+=\S+[ \t]+)*`
 	patternGHAction        = `(uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
 	patternGHPinned        = `uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
 	patternGLComponent     = `(component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
 	patternGLPinned        = `component:\s+([a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
-	patternGLInputTag      = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)([a-zA-Z0-9_.\-/]+):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
+	patternGLInputTag      = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
 	patternGLMappedVersion = `(?m)^(\s*)([A-Z0-9_]+):\s+(['"]?)([A-Za-z0-9][A-Za-z0-9._\-]*)(['"]?)[^\S\n]*$`
 
 	bearerPrefix = "Bearer "

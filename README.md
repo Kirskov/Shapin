@@ -759,7 +759,7 @@ API calls are automatically retried on HTTP 429 (rate limited) or 503 responses.
 ## What it can't do
 
 - **Private Docker registries** — only public registries (Docker Hub, GHCR, Quay.io, etc.) are supported; registry access is always anonymous
-- **Registries with a port** — references such as `localhost:5000/app:1.0` are left untouched
+- **Plain-HTTP registries** — registries are always contacted over HTTPS; a registry with a port (`registry.local:5000/app:1.0`) is supported but must serve HTTPS
 - **Build args combined with other text** — `FROM golang:${GO_VERSION}-alpine`, or a build arg also used outside `FROM`, cannot be pinned; a warning is printed
 - **Branch refs** — pinning `@main` resolves to the current HEAD SHA, which will become stale — use tags when possible
 - **Unknown GitLab CI variable prefixes** — component paths starting with `$SPLIT_GLOBAL_COMPONENT_ROOT` or similar custom variables cannot be resolved
