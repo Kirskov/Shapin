@@ -25,6 +25,11 @@ type githubResolver struct {
 	client *http.Client
 	cache  *syncCache
 	docker *dockerResolver
+
+	// Set when the resolver serves another CI system whose actions come from
+	// github.com (Gitea Actions): provider name and file matcher.
+	name  string
+	match func(relPath string) bool
 }
 
 func NewGitHubResolver(token string) *githubResolver {
@@ -40,13 +45,21 @@ func NewGitHubResolverWithClient(token string, client *http.Client) *githubResol
 	}
 }
 
-func (r *githubResolver) Name() string { return "GitHub Actions" }
+func (r *githubResolver) Name() string {
+	if r.name != "" {
+		return r.name
+	}
+	return "GitHub Actions"
+}
 
 // IsMatch matches workflow files and action metadata files (action.yml /
 // action.yaml at any depth, e.g. composite actions in .github/actions/ or at
-// the repository root). Action files under .forgejo/ are left to Forgejo:
-// their `uses:` refer to Forgejo actions, not GitHub ones.
+// the repository root). Action files under .forgejo/ and .gitea/ are left to
+// Forgejo and Gitea: their `uses:` may refer to another actions source.
 func (r *githubResolver) IsMatch(relPath string) bool {
+	if r.match != nil {
+		return r.match(relPath)
+	}
 	dir := slashDir(relPath)
 	base := slashBase(relPath)
 	if dir == githubWorkflowsDir || strings.HasPrefix(dir, githubWorkflowsDir+"/") {
@@ -55,7 +68,7 @@ func (r *githubResolver) IsMatch(relPath string) bool {
 	if base != "action.yml" && base != "action.yaml" {
 		return false
 	}
-	return !strings.HasPrefix(relPath, ".forgejo/") && !strings.Contains(relPath, "/.forgejo/")
+	return !underDir(relPath, ".forgejo") && !underDir(relPath, ".gitea")
 }
 
 // Resolve replaces `uses: action@tag` and/or `image: name:tag` with pinned SHAs.

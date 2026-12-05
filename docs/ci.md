@@ -45,6 +45,7 @@ The repository is also a GitHub Action. It builds Shapin from the action's own s
 | `github-token` | `${{ github.token }}` | Sent only to github.com |
 | `gitlab-token` | | Sent only to `--gitlab-host` |
 | `forgejo-token` | | Sent only to `--forgejo-host` |
+| `gitea-token` | | Sent only to `--gitea-actions-url` (set it through `args`) |
 
 Annotations and a failing job in one run:
 

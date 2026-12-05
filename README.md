@@ -34,7 +34,7 @@ shapin --path ./myproject --github-token ghp_xxx --dry-run=false
 | [Installation](docs/installation.md) | One-liner, manual download, Docker, verifying signatures and SLSA provenance, building from source |
 | [Usage](docs/usage.md) | Command examples, upgrading pinned refs, flags, output formats (JSON, SARIF), config file |
 | [CI integration](docs/ci.md) | `--check` mode and exit codes, GitHub Action, pre-commit hooks |
-| [Providers](docs/providers.md) | Supported files and what is pinned for GitHub Actions, GitLab CI, Forgejo, CircleCI, Bitbucket, Woodpecker, Dockerfile, Compose, Terraform |
+| [Providers](docs/providers.md) | Supported files and what is pinned for GitHub Actions, GitLab CI, Forgejo, Gitea, CircleCI, Bitbucket, Woodpecker, Dockerfile, Compose, Terraform |
 | [Custom files and patterns](docs/custom-patterns.md) | Scan your own files and pin images found by your own regexes |
 | [Tokens and rate limits](docs/tokens.md) | When a token is needed, and where each token is sent |
 | [Private registries](docs/private-registries.md) | `--registry-auth` and the rules on where credentials go |
@@ -49,6 +49,7 @@ Project: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Governan
 |---|---|---|
 | GitHub Action | `uses: actions/checkout@v4` | `uses: actions/checkout@abc1234... # v4` |
 | Forgejo Action | `uses: actions/checkout@v1` | `uses: actions/checkout@abc1234... # v1` |
+| Gitea Action | `uses: actions/checkout@v4` | `uses: actions/checkout@abc1234... # v4` |
 | Docker image (`image:`) | `image: maildev/maildev:2.2.1` | `image: maildev/maildev@sha256:180ef5... # maildev/maildev:2.2.1` |
 | Docker image (`image: name:`) | `image:`<br>&nbsp;&nbsp;`name: maildev/maildev:2.2.1` | `image:`<br>&nbsp;&nbsp;`name: maildev/maildev@sha256:180ef5... # maildev/maildev:2.2.1` |
 | Dockerfile `FROM` | `FROM golang:1.27.4-alpine AS builder` | `# golang:1.27.4-alpine`<br>`FROM golang@sha256:70bd7d... AS builder` |

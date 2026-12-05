@@ -6,13 +6,14 @@ The tool scans recursively under `--path`, skipping `node_modules`, `.git`, `ven
 
 - **GitHub Actions**:
   - Any `.yml`/`.yaml` file inside `.github/workflows/` (and subdirectories)
-  - Action metadata files `action.yml` / `action.yaml` at any depth — composite actions (`runs.steps[].uses`) at the root, in `.github/actions/`, or in the subdirectories of an action repository. Files under `.forgejo/` are skipped, since their `uses:` refer to Forgejo actions
+  - Action metadata files `action.yml` / `action.yaml` at any depth — composite actions (`runs.steps[].uses`) at the root, in `.github/actions/`, or in the subdirectories of an action repository. Files under `.forgejo/` and `.gitea/` are skipped, since their `uses:` refer to Forgejo or Gitea actions
 - **GitLab CI**:
   - `.gitlab-ci.yml` / `.gitlab-ci.yaml` / `.gitlab-ci-*.yml` at any depth (supports monorepos where each subdirectory is its own project)
   - Any `.yml`/`.yaml` file inside `.gitlab/` and its subdirectories, at any depth
 - **CircleCI**: `.circleci/config.yml` / `.circleci/config.yaml`
 - **Bitbucket Pipelines**: `bitbucket-pipelines.yml` / `bitbucket-pipelines.yaml`
 - **Forgejo Actions**: any `.yml`/`.yaml` file inside `.forgejo/workflows/` (and subdirectories)
+- **Gitea Actions**: any `.yml`/`.yaml` file inside `.gitea/workflows/` (and subdirectories), and `action.yml` / `action.yaml` files under a `.gitea/` directory
 - **Woodpecker CI**:
   - `.woodpecker.yml` / `.woodpecker.yaml` at the root
   - Any `.yml`/`.yaml` file inside `.woodpecker/` and its subdirectories
@@ -226,6 +227,29 @@ Pins `uses: owner/repo@tag` refs to their commit SHA. Falls back to `code.forgej
 
 **Branch ref warning:**
 Same as GitHub Actions — a red warning is printed if the ref is a well-known branch name.
+
+---
+
+## Gitea Actions
+
+Pins `uses: owner/repo@tag` refs in `.gitea/workflows/` and in composite actions under `.gitea/`, and their `image:` tags.
+
+A ref must be resolved where the runner will download the action. Gitea downloads short refs such as `actions/checkout@v4` from its `DEFAULT_ACTIONS_URL` setting, which is `github` by default. Shapin therefore resolves them on github.com by default, with `--github-token`:
+
+```yaml
+- uses: actions/checkout@v4
+# → - uses: actions/checkout@abc1234... # v4
+```
+
+If your instance sets `DEFAULT_ACTIONS_URL = self` (actions mirrored on the instance), pass its URL with `--gitea-actions-url`. Shapin then uses that instance's API, and `--gitea-token` (or `$GITEA_TOKEN`) is sent to that host only:
+
+```bash
+shapin --path . --gitea-actions-url https://gitea.example.com
+```
+
+There is no fallback to another source in that case: an action missing on the instance is reported, not resolved elsewhere. A Forgejo instance that reads workflows from `.gitea/workflows/` downloads actions from its own `DEFAULT_ACTIONS_URL` (`https://data.forgejo.org` by default): set `--gitea-actions-url https://code.forgejo.org` for it.
+
+Refs written as a full URL (`uses: https://gitea.com/actions/checkout@v4`) are left untouched.
 
 ---
 

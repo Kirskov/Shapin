@@ -1,0 +1,9 @@
+{
+  "exclude": [
+    "examples/*",
+    "examples/*/*",
+    "examples/*/*/*",
+    "examples/*/*/*/*",
+    "examples/*/*/*/*/*"
+  ]
+}

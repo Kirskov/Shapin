@@ -41,6 +41,10 @@ inputs:
     description: Forgejo token, sent only to the Forgejo host (--forgejo-host).
     required: false
     default: ""
+  gitea-token:
+    description: Gitea token, sent only to the Gitea actions host (--gitea-actions-url).
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -75,6 +79,7 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         GITLAB_TOKEN: ${{ inputs.gitlab-token }}
         FORGEJO_TOKEN: ${{ inputs.forgejo-token }}
+        GITEA_TOKEN: ${{ inputs.gitea-token }}
       run: |
         set -euo pipefail
         cmd=("$RUNNER_TEMP/shapin-bin/shapin" --path "$INPUT_PATH" --format "$INPUT_FORMAT")

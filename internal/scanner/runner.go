@@ -40,6 +40,7 @@ func Run(cfg Config) error {
 		{"github", providers.NewGitHubResolver(cfg.GitHubToken)},
 		{"gitlab", providers.NewGitLabResolver(cfg.GitLabHost, cfg.GitLabToken, cfg.TagMappings)},
 		{"forgejo", providers.NewForgejoResolver(cfg.ForgejoHost, cfg.ForgejoToken)},
+		{"gitea", providers.NewGiteaResolver(cfg.GiteaActionsURL, cfg.GiteaToken, cfg.GitHubToken)},
 		{"circleci", providers.NewCircleCIResolver()},
 		{"bitbucket", providers.NewBitbucketResolver()},
 		{"woodpecker", providers.NewWoodpeckerResolver()},

@@ -32,6 +32,7 @@ func TestPreCommitFilesPattern(t *testing.T) {
 		NewGitHubResolver(""),
 		NewGitLabResolver("https://gitlab.com", "", nil),
 		NewForgejoResolver("", ""),
+		NewGiteaResolver("", "", ""),
 		NewCircleCIResolver(),
 		NewBitbucketResolver(),
 		NewWoodpeckerResolver(),
@@ -52,6 +53,7 @@ func TestPreCommitFilesPattern(t *testing.T) {
 		// handled
 		".github/workflows/ci.yml", ".github/workflows/sub/deploy.yaml",
 		".forgejo/workflows/ci.yml",
+		".gitea/workflows/ci.yml", ".gitea/actions/setup/action.yml",
 		"action.yml", ".github/actions/setup/action.yaml", "init/action.yml",
 		".gitlab-ci.yml", "svc/.gitlab-ci.yaml", ".gitlab-ci-deploy.yml", ".gitlab/ci/build.yml", "svc/.gitlab/jobs.yaml",
 		".circleci/config.yml", "bitbucket-pipelines.yml", "app/bitbucket-pipelines.yaml",

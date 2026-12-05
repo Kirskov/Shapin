@@ -101,6 +101,7 @@ func TestParseConfigValidationErrors(t *testing.T) {
 	cases := map[string][]string{
 		`invalid --format "xml"`:   {"--format", "xml"},
 		`must start with https://`: {"--gitlab-host", "http://gitlab.example.com"},
+		`"http://gitea.example"`:   {"--gitea-actions-url", "http://gitea.example"},
 		`reading config file`:      {"--config", "missing.json"},
 	}
 	for want, args := range cases {
@@ -171,7 +172,7 @@ func TestUsageDoesNotLeakTokens(t *testing.T) {
 	var stderr bytes.Buffer
 	const secret = "ghp_supersecretvalue"
 	run([]string{"-h"}, &bytes.Buffer{}, &stderr,
-		env(map[string]string{"GITHUB_TOKEN": secret, "GITLAB_TOKEN": secret, "FORGEJO_TOKEN": secret}),
+		env(map[string]string{"GITHUB_TOKEN": secret, "GITLAB_TOKEN": secret, "FORGEJO_TOKEN": secret, "GITEA_TOKEN": secret}),
 		func(scanner.Config) error { return nil })
 	if strings.Contains(stderr.String(), secret) {
 		t.Errorf("usage output leaks a token:\n%s", stderr.String())
@@ -214,5 +215,16 @@ func TestParseConfigVerbose(t *testing.T) {
 	}
 	if cfg, _, _ := parseConfig([]string{"--verbose=false"}, &stderr, env(nil)); cfg.Verbose {
 		t.Error("CLI must win over the config file")
+	}
+}
+
+func TestParseConfigGitea(t *testing.T) {
+	cfg, _, err, _ := parse(t, []string{"--gitea-actions-url", "https://gitea.example"}, map[string]string{"GITEA_TOKEN": "env-gt"})
+	if err != nil || cfg.GiteaActionsURL != "https://gitea.example" || cfg.GiteaToken != "env-gt" {
+		t.Errorf("err=%v cfg=%+v", err, cfg)
+	}
+	cfg, _, _, _ = parse(t, []string{"--gitea-token", "flag-gt"}, map[string]string{"GITEA_TOKEN": "env-gt"})
+	if cfg.GiteaToken != "flag-gt" || cfg.GiteaActionsURL != "" {
+		t.Errorf("flag must win over the environment: %+v", cfg)
 	}
 }

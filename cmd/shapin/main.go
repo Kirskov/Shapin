@@ -81,6 +81,8 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	gitlabHost := fs.String("gitlab-host", "https://gitlab.com", "GitLab host URL")
 	forgejoHost := fs.String("forgejo-host", "", "Forgejo instance URL (default: "+providers.DefaultForgejoHost+")")
 	forgejoToken := fs.String("forgejo-token", "", "Forgejo API token (default: $FORGEJO_TOKEN)")
+	giteaActionsURL := fs.String("gitea-actions-url", "", "where Gitea downloads short action refs: its DEFAULT_ACTIONS_URL, or the instance URL if set to 'self' (default: "+providers.DefaultGiteaActionsURL+")")
+	giteaToken := fs.String("gitea-token", "", "Gitea API token, sent only to --gitea-actions-url (default: $GITEA_TOKEN)")
 	pinActions := fs.Bool("pin-refs", true, "pin CI component/action and Terraform module refs to SHAs")
 	pinImages := fs.Bool("pin-images", true, "pin Docker image: tags to digests")
 	verbose := fs.Bool("verbose", false, "text output: also list the refs that are already pinned")
@@ -114,22 +116,24 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	fs.Visit(func(f *flag.Flag) { explicitly[f.Name] = true })
 
 	cfg = scanner.Config{
-		Path:         *path,
-		DryRun:       *dryRun,
-		Check:        *check,
-		GitHubToken:  *githubToken,
-		GitLabToken:  *gitlabToken,
-		GitLabHost:   *gitlabHost,
-		ForgejoHost:  *forgejoHost,
-		ForgejoToken: *forgejoToken,
-		PinActions:   *pinActions,
-		PinImages:    *pinImages,
-		Verbose:      *verbose,
-		RegistryAuth: *registryAuth, // deliberately not settable from the config file
-		Exclude:      splitPatterns(*exclude),
-		Output:       *output,
-		Format:       *format,
-		Version:      Version,
+		Path:            *path,
+		DryRun:          *dryRun,
+		Check:           *check,
+		GitHubToken:     *githubToken,
+		GitLabToken:     *gitlabToken,
+		GitLabHost:      *gitlabHost,
+		ForgejoHost:     *forgejoHost,
+		ForgejoToken:    *forgejoToken,
+		GiteaActionsURL: *giteaActionsURL,
+		GiteaToken:      *giteaToken,
+		PinActions:      *pinActions,
+		PinImages:       *pinImages,
+		Verbose:         *verbose,
+		RegistryAuth:    *registryAuth, // deliberately not settable from the config file
+		Exclude:         splitPatterns(*exclude),
+		Output:          *output,
+		Format:          *format,
+		Version:         Version,
 	}
 
 	cfgFile, err := scanner.LoadConfigFile(*configPath)
@@ -144,6 +148,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	envFallback(&cfg.GitHubToken, "GITHUB_TOKEN", getenv)
 	envFallback(&cfg.GitLabToken, "GITLAB_TOKEN", getenv)
 	envFallback(&cfg.ForgejoToken, "FORGEJO_TOKEN", getenv)
+	envFallback(&cfg.GiteaToken, "GITEA_TOKEN", getenv)
 
 	// Check mode never modifies files, whatever --dry-run says.
 	if cfg.Check {
@@ -160,7 +165,7 @@ func validate(cfg scanner.Config) error {
 	default:
 		return fmt.Errorf("invalid --format %q: must be text, json, or sarif", cfg.Format)
 	}
-	for _, host := range []string{cfg.GitLabHost, cfg.ForgejoHost} {
+	for _, host := range []string{cfg.GitLabHost, cfg.ForgejoHost, cfg.GiteaActionsURL} {
 		if host != "" && !strings.HasPrefix(host, "https://") {
 			return fmt.Errorf("host URL %q must start with https://", host)
 		}
