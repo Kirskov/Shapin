@@ -503,7 +503,13 @@ func (r *gitlabResolver) warnIfDrifted(content string, warns *[]string) {
 // fetchComponentSHA resolves a component ref to a commit SHA.
 // It tries the tags API first (no token needed for public projects),
 // then falls back to the commits API.
+// fetchComponentSHA returns the commit SHA for a ref, validated so that a malicious or
+// broken server cannot get arbitrary text written into the scanned files.
 func (r *gitlabResolver) fetchComponentSHA(component, ref string) (string, error) {
+	return checkedCommitSHA(r.fetchComponentSHAUnchecked(component, ref))
+}
+
+func (r *gitlabResolver) fetchComponentSHAUnchecked(component, ref string) (string, error) {
 	projectPath, err := extractProjectPath(component)
 	if err != nil {
 		return "", err

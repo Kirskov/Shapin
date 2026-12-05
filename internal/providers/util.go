@@ -516,3 +516,33 @@ func parseRateLimitReset(h string) (time.Duration, bool) {
 	}
 	return 0, false
 }
+
+// Values received from remote servers are written into the scanned files, so
+// they must match these formats exactly: anything else (quotes, spaces, shell
+// syntax, newlines) is rejected.
+var (
+	commitSHARegex   = regexp.MustCompile(`^[0-9a-f]{40}(?:[0-9a-f]{24})?$`) // SHA-1, or SHA-256 object format
+	imageDigestRegex = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+)
+
+// checkedCommitSHA validates a commit SHA returned by a remote server.
+func checkedCommitSHA(sha string, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	if !commitSHARegex.MatchString(sha) {
+		return "", fmt.Errorf("server returned an invalid commit SHA %s", quoteUntrusted(sha))
+	}
+	return sha, nil
+}
+
+// quoteUntrusted quotes (escaping control characters, so terminal escape
+// sequences are not interpreted) and truncates a value received from a
+// remote server, for use in an error message.
+func quoteUntrusted(s string) string {
+	const maxLen = 80
+	if len(s) > maxLen {
+		s = s[:maxLen] + "..."
+	}
+	return fmt.Sprintf("%q", s)
+}

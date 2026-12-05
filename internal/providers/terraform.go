@@ -167,7 +167,7 @@ func (r *terraformResolver) resolveRef(repoURL, ref string) (string, error) {
 		// Peeled annotated tags first, then lightweight tags, then branches.
 		for _, name := range []string{"refs/tags/" + ref + "^{}", "refs/tags/" + ref, "refs/heads/" + ref} {
 			if sha, ok := refs[name]; ok {
-				return sha, nil
+				return checkedCommitSHA(sha, nil)
 			}
 		}
 		return "", fmt.Errorf("ref %q not found", ref)

@@ -52,12 +52,12 @@ func TestIsSHA(t *testing.T) {
 		input string
 		want  bool
 	}{
-		{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true}, // 40 hex chars
-		{"0000000000000000000000000000000000000000", true}, // all zeros
-		{"sha256:abc123", true},                            // docker digest
-		{"v4", false},                                      // tag
-		{"main", false},                                    // branch
-		{"abc123", false},                                  // short sha
+		{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true},                                // 40 hex chars
+		{"0000000000000000000000000000000000000000", true},                                // all zeros
+		{"sha256:6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090", true}, // docker digest
+		{"v4", false},     // tag
+		{"main", false},   // branch
+		{"abc123", false}, // short sha
 		{"", false},
 	}
 	for _, c := range cases {
@@ -136,7 +136,7 @@ func TestIsGitLabCI(t *testing.T) {
 func TestGitLabPinsImageTagVariable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:trivy001")
+			w.Header().Set(dockerDigestHeader, "sha256:03f7c8d6d134e39b967b1bae3841ade947aac8cc94a74f747d98d11199875a32")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -152,7 +152,7 @@ func TestGitLabPinsImageTagVariable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:trivy001") {
+	if !strings.Contains(got, "sha256:03f7c8d6d134e39b967b1bae3841ade947aac8cc94a74f747d98d11199875a32") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# aquasec/trivy:0.69.3") {
@@ -202,7 +202,7 @@ func TestGitLabDoesNotPinNonTagKey(t *testing.T) {
 func TestGitLabPinsBuiltinVersionInput(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:terraform01")
+			w.Header().Set(dockerDigestHeader, "sha256:92a329f30f2c654d9a15977a8b5ad28522e807e26da2749fcbc2ffe852159cde")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -221,7 +221,7 @@ func TestGitLabPinsBuiltinVersionInput(t *testing.T) {
 	if !strings.Contains(got, "TF_DIGEST") {
 		t.Errorf("expected key renamed to TF_DIGEST, got:\n%s", got)
 	}
-	if !strings.Contains(got, "sha256:terraform01") {
+	if !strings.Contains(got, "sha256:92a329f30f2c654d9a15977a8b5ad28522e807e26da2749fcbc2ffe852159cde") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# hashicorp/terraform:1.14.8") {
@@ -232,7 +232,7 @@ func TestGitLabPinsBuiltinVersionInput(t *testing.T) {
 func TestGitLabPinsUserMappingOverridesBuiltin(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:customtf01")
+			w.Header().Set(dockerDigestHeader, "sha256:1d14809c0c1b25d53af6281c48272a7492efcc6c43f981ecae1e563474e2e579")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -248,7 +248,7 @@ func TestGitLabPinsUserMappingOverridesBuiltin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:customtf01") {
+	if !strings.Contains(got, "sha256:1d14809c0c1b25d53af6281c48272a7492efcc6c43f981ecae1e563474e2e579") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 }
@@ -327,7 +327,7 @@ func TestGitLabPinsVersionInputWithIntermediateSuffix(t *testing.T) {
 	// the stem is NODE_IMAGE, not NODE — lookupStem must strip _IMAGE to find NODE.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:node000001")
+			w.Header().Set(dockerDigestHeader, "sha256:83bffe7e79c1acd450869a06efdffe35ccbe80fe9fe125ccb3ff5cd1b3f6fa98")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -343,7 +343,7 @@ func TestGitLabPinsVersionInputWithIntermediateSuffix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:node000001") {
+	if !strings.Contains(got, "sha256:83bffe7e79c1acd450869a06efdffe35ccbe80fe9fe125ccb3ff5cd1b3f6fa98") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# node:24.14.1-alpine3.23") {
@@ -356,7 +356,7 @@ func TestGitLabMixedPinnedAndUnpinnedInputs(t *testing.T) {
 	// is not (NODE_IMAGE_DIGEST: bare version), shapin must pin the unpinned one
 	// and not report "everything already pinned".
 	digests := map[string]string{
-		"node": "sha256:node000002",
+		"node": "sha256:4021d4c7f071ad727b22d012fcaca1fe7adf3b8ce4107819c6457de5354f7800",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
@@ -382,7 +382,7 @@ func TestGitLabMixedPinnedAndUnpinnedInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:node000002") {
+	if !strings.Contains(got, "sha256:4021d4c7f071ad727b22d012fcaca1fe7adf3b8ce4107819c6457de5354f7800") {
 		t.Errorf("expected NODE_IMAGE_DIGEST to be pinned, got:\n%s", got)
 	}
 	if !strings.Contains(got, "# node:24.14.1-alpine3.23") {
@@ -397,7 +397,7 @@ func TestGitLabMixedPinnedAndUnpinnedInputs(t *testing.T) {
 func TestGitLabPinsGlobalImage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:global001")
+			w.Header().Set(dockerDigestHeader, "sha256:2c1ed0f538659c08c6c4a880083fcc4db5b7429eea68e07bd39a1a2692933280")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -413,7 +413,7 @@ func TestGitLabPinsGlobalImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:global001") {
+	if !strings.Contains(got, "sha256:2c1ed0f538659c08c6c4a880083fcc4db5b7429eea68e07bd39a1a2692933280") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# golang:1.24") {
@@ -424,7 +424,7 @@ func TestGitLabPinsGlobalImage(t *testing.T) {
 func TestGitLabPinsDefaultBlockImage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:default001")
+			w.Header().Set(dockerDigestHeader, "sha256:d627f280be45b616c95f3962fdbe9ddc0fa9080b78862f06ddcd213957e0ec84")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -440,7 +440,7 @@ func TestGitLabPinsDefaultBlockImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:default001") {
+	if !strings.Contains(got, "sha256:d627f280be45b616c95f3962fdbe9ddc0fa9080b78862f06ddcd213957e0ec84") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# golang:1.24") {
@@ -451,7 +451,7 @@ func TestGitLabPinsDefaultBlockImage(t *testing.T) {
 func TestGitLabPinsDefaultBlockServices(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:default002")
+			w.Header().Set(dockerDigestHeader, "sha256:86b852cd9114b0fd0b1ac6465f943bac856ee69e139da87770c2b6fb7166979c")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -467,7 +467,7 @@ func TestGitLabPinsDefaultBlockServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(got, "sha256:default002") != 2 {
+	if strings.Count(got, "sha256:86b852cd9114b0fd0b1ac6465f943bac856ee69e139da87770c2b6fb7166979c") != 2 {
 		t.Errorf("expected both image and service to be pinned, got:\n%s", got)
 	}
 	if !strings.Contains(got, "# golang:1.24") {
@@ -481,8 +481,8 @@ func TestGitLabPinsDefaultBlockServices(t *testing.T) {
 func TestGitLabPinsTriggerInputs(t *testing.T) {
 	// trigger: inputs: TF_VERSION and TRIVY_TAG must be pinned just like top-level inputs.
 	digests := map[string]string{
-		imageTerraform: "sha256:tf000099",
-		imageTrivy:     "sha256:trivy099",
+		imageTerraform: "sha256:488ffdae2c862f23559e325d399368a16eeb3f50b9ec9f888b78c0f63189a6fb",
+		imageTrivy:     "sha256:f2e97ed28b11792366cd1a9247c56cbdfa96e941d9208f84fe51f6e28b5c88f3",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
@@ -508,13 +508,13 @@ func TestGitLabPinsTriggerInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:tf000099") {
+	if !strings.Contains(got, "sha256:488ffdae2c862f23559e325d399368a16eeb3f50b9ec9f888b78c0f63189a6fb") {
 		t.Errorf("expected TF_VERSION to be pinned via trigger inputs, got:\n%s", got)
 	}
 	if !strings.Contains(got, "# hashicorp/terraform:1.14.8") {
 		t.Errorf("expected terraform comment in trigger inputs, got:\n%s", got)
 	}
-	if !strings.Contains(got, "sha256:trivy099") {
+	if !strings.Contains(got, "sha256:f2e97ed28b11792366cd1a9247c56cbdfa96e941d9208f84fe51f6e28b5c88f3") {
 		t.Errorf("expected TRIVY_TAG to be pinned via trigger inputs, got:\n%s", got)
 	}
 	if !strings.Contains(got, "# aquasec/trivy:0.69.3") {
@@ -526,9 +526,9 @@ func TestGitLabPinsMultiDocumentFile(t *testing.T) {
 	// Files with a --- separator (spec: preamble + pipeline body) must have
 	// inputs in the second document pinned, not just the first.
 	digests := map[string]string{
-		"amazon/aws-cli":      "sha256:awscli001",
-		"hashicorp/terraform": "sha256:tf000099",
-		"aquasec/trivy":       "sha256:trivy099",
+		"amazon/aws-cli":      "sha256:3ed9b0d29576c5448fb6996747bd86c13b70aff915706a2796298c1f3bee5f08",
+		"hashicorp/terraform": "sha256:488ffdae2c862f23559e325d399368a16eeb3f50b9ec9f888b78c0f63189a6fb",
+		"aquasec/trivy":       "sha256:f2e97ed28b11792366cd1a9247c56cbdfa96e941d9208f84fe51f6e28b5c88f3",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
@@ -565,20 +565,20 @@ include:
 		t.Fatal(err)
 	}
 	// spec: inputs: defaults in doc 1 must be pinned with updated descriptions
-	if !strings.Contains(got, "sha256:awscli001") {
+	if !strings.Contains(got, "sha256:3ed9b0d29576c5448fb6996747bd86c13b70aff915706a2796298c1f3bee5f08") {
 		t.Errorf("expected AWS_CLI_IMAGE_DIGEST default to be pinned, got:\n%s", got)
 	}
 	if !strings.Contains(got, `"SHA256 digest of amazon/aws-cli:2.34.28"`) {
 		t.Errorf("expected aws-cli description to be updated, got:\n%s", got)
 	}
-	if !strings.Contains(got, "sha256:tf000099") {
+	if !strings.Contains(got, "sha256:488ffdae2c862f23559e325d399368a16eeb3f50b9ec9f888b78c0f63189a6fb") {
 		t.Errorf("expected TF_IMAGE_DIGEST default to be pinned, got:\n%s", got)
 	}
 	if !strings.Contains(got, `"SHA256 digest of hashicorp/terraform:1.14.8"`) {
 		t.Errorf("expected terraform description to be updated, got:\n%s", got)
 	}
 	// inputs: in doc 2 must also be pinned (uses inline comment, not description:)
-	if !strings.Contains(got, "sha256:trivy099") {
+	if !strings.Contains(got, "sha256:f2e97ed28b11792366cd1a9247c56cbdfa96e941d9208f84fe51f6e28b5c88f3") {
 		t.Errorf("expected TRIVY_IMAGE_DIGEST in second document to be pinned, got:\n%s", got)
 	}
 	if !strings.Contains(got, "# aquasec/trivy:0.69.3") {
@@ -593,8 +593,8 @@ include:
 func TestGitLabPinsSpecInputsDefaultVersion(t *testing.T) {
 	// spec: inputs: with nested {default: version, description: ...} must be pinned.
 	digests := map[string]string{
-		"amazon/aws-cli":      "sha256:awscli001",
-		"hashicorp/terraform": "sha256:tf000099",
+		"amazon/aws-cli":      "sha256:3ed9b0d29576c5448fb6996747bd86c13b70aff915706a2796298c1f3bee5f08",
+		"hashicorp/terraform": "sha256:488ffdae2c862f23559e325d399368a16eeb3f50b9ec9f888b78c0f63189a6fb",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
@@ -626,13 +626,13 @@ include:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:awscli001") {
+	if !strings.Contains(got, "sha256:3ed9b0d29576c5448fb6996747bd86c13b70aff915706a2796298c1f3bee5f08") {
 		t.Errorf("expected AWS_CLI_IMAGE_DIGEST default to be pinned, got:\n%s", got)
 	}
 	if !strings.Contains(got, `"SHA256 digest of amazon/aws-cli:2.34.28"`) {
 		t.Errorf("expected aws-cli description to be updated, got:\n%s", got)
 	}
-	if !strings.Contains(got, "sha256:tf000099") {
+	if !strings.Contains(got, "sha256:488ffdae2c862f23559e325d399368a16eeb3f50b9ec9f888b78c0f63189a6fb") {
 		t.Errorf("expected TF_IMAGE_DIGEST default to be pinned, got:\n%s", got)
 	}
 	if !strings.Contains(got, `"SHA256 digest of hashicorp/terraform:1.14.8"`) {
@@ -681,7 +681,7 @@ func digestForPath(path string, digests map[string]string) string {
 			return digest
 		}
 	}
-	return "sha256:fallback0"
+	return "sha256:ae94d0c86de1d5723f5e8d39a1aaefdfdc9899f2d93b84156837154b4658e151"
 }
 
 func TestToDigestKey(t *testing.T) {
@@ -707,10 +707,10 @@ func TestToDigestKey(t *testing.T) {
 func TestGitLabRealWorldComponentInputs(t *testing.T) {
 	// Each image gets a distinct digest so we can assert each one was resolved.
 	digests := map[string]string{
-		imageTerraform: "sha256:tf000001",
-		imageTrivy:     "sha256:trivy001",
-		"node":         "sha256:node0001",
-		"alpine":       "sha256:alpine01",
+		imageTerraform: "sha256:54ceca12c74a2b7f62f012547527f35a13163787fd63d9e93797cc0666c0506d",
+		imageTrivy:     "sha256:03f7c8d6d134e39b967b1bae3841ade947aac8cc94a74f747d98d11199875a32",
+		"node":         "sha256:2650fecf78a475964f7cb65abe6975f84ab521aad40a8ab42765d57671903cb6",
+		"alpine":       "sha256:38b61217eff497e8c3d6447af618795cf7e69e1e04d164b0e36a79f51940b2ea",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
@@ -818,7 +818,7 @@ func TestIsCircleCI(t *testing.T) {
 func TestCircleCIPinsImages(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:circleci01")
+			w.Header().Set(dockerDigestHeader, "sha256:ec31308297cdb0a2d9b85a4a8cf04cdee9a270f1257a4bbb5ad70540278a84ed")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -834,7 +834,7 @@ func TestCircleCIPinsImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:circleci01") {
+	if !strings.Contains(got, "sha256:ec31308297cdb0a2d9b85a4a8cf04cdee9a270f1257a4bbb5ad70540278a84ed") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# myregistry.example.com/myimage:1.0.0") {
@@ -1008,7 +1008,7 @@ func TestIsBitbucketPipelines(t *testing.T) {
 func TestBitbucketPipelinesPinsImages(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:bitbucket01")
+			w.Header().Set(dockerDigestHeader, "sha256:b4b663a33ebc392f064d03f937c16de0760e3f630211e02dd159277a5329213c")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1024,7 +1024,7 @@ func TestBitbucketPipelinesPinsImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:bitbucket01") {
+	if !strings.Contains(got, "sha256:b4b663a33ebc392f064d03f937c16de0760e3f630211e02dd159277a5329213c") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# myregistry.example.com/myimage:3.0.0") {
@@ -1146,7 +1146,7 @@ func TestGitHubResolverPinImages(t *testing.T) {
 	// server that returns a digest header.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:deadbeef")
+			w.Header().Set(dockerDigestHeader, "sha256:2baf1f40105d9501fe319a8ec463fdf4325a2a5df445adf3f572f626253678c9")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1163,7 +1163,7 @@ func TestGitHubResolverPinImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:deadbeef") {
+	if !strings.Contains(got, "sha256:2baf1f40105d9501fe319a8ec463fdf4325a2a5df445adf3f572f626253678c9") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# myregistry.example.com/myimage:1.2.3") {
@@ -1177,7 +1177,7 @@ func TestGitLabPinsImageWithDependencyProxyPrefix(t *testing.T) {
 	// the pinned output must preserve the proxy prefix — it must not be stripped.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:alpine001")
+			w.Header().Set(dockerDigestHeader, "sha256:88f7b4f805e5d8ca7c93e4edbb3674f6d836f7973790c0ae217343831475e534")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1196,12 +1196,12 @@ func TestGitLabPinsImageWithDependencyProxyPrefix(t *testing.T) {
 		{
 			name:    "brace syntax group prefix",
 			content: "  image: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/alpine:3.20\n",
-			want:    "${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/alpine@sha256:alpine001",
+			want:    "${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/alpine@sha256:88f7b4f805e5d8ca7c93e4edbb3674f6d836f7973790c0ae217343831475e534",
 		},
 		{
 			name:    "bare dollar syntax",
 			content: "  image: $CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX/alpine:3.20\n",
-			want:    "$CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX/alpine@sha256:alpine001",
+			want:    "$CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX/alpine@sha256:88f7b4f805e5d8ca7c93e4edbb3674f6d836f7973790c0ae217343831475e534",
 		},
 	}
 	for _, c := range cases {
@@ -1225,7 +1225,7 @@ func TestGitLabPinsImageWithDependencyProxyPrefix(t *testing.T) {
 func TestGitLabPinsImageNameSubkey(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:namekey01")
+			w.Header().Set(dockerDigestHeader, "sha256:59c1dfe710023574a2736949b5e10dc3644112edc03ef0980aad7b93b5d3c7ed")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1241,7 +1241,7 @@ func TestGitLabPinsImageNameSubkey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:namekey01") {
+	if !strings.Contains(got, "sha256:59c1dfe710023574a2736949b5e10dc3644112edc03ef0980aad7b93b5d3c7ed") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# myregistry.example.com/myimage:1.0.0") {
@@ -1253,7 +1253,7 @@ func TestGitLabPinsImageNameSubkeyWithEntrypoint(t *testing.T) {
 	// Extended image syntax with entrypoint — name: must be pinned, entrypoint untouched.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:namekey02")
+			w.Header().Set(dockerDigestHeader, "sha256:f0b4bc5c43999c2ad1e05895438ad8a27ed9fdb22a53b4a064a693d02aa4fc68")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1269,7 +1269,7 @@ func TestGitLabPinsImageNameSubkeyWithEntrypoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:namekey02") {
+	if !strings.Contains(got, "sha256:f0b4bc5c43999c2ad1e05895438ad8a27ed9fdb22a53b4a064a693d02aa4fc68") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# myregistry.example.com/myimage:2.3.4") {
@@ -1309,7 +1309,7 @@ func TestGitLabSkipsImageNameSubkeyAlreadyPinned(t *testing.T) {
 func TestGitLabPinsServiceBareItem(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:svc00001")
+			w.Header().Set(dockerDigestHeader, "sha256:bed15a97347c5da9c30ce9af42def163052f0a3c7f1d169b3daeb6c943d96b49")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1325,7 +1325,7 @@ func TestGitLabPinsServiceBareItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:svc00001") {
+	if !strings.Contains(got, "sha256:bed15a97347c5da9c30ce9af42def163052f0a3c7f1d169b3daeb6c943d96b49") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# postgres:15") {
@@ -1336,7 +1336,7 @@ func TestGitLabPinsServiceBareItem(t *testing.T) {
 func TestGitLabPinsServiceNameSubkey(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:svc00002")
+			w.Header().Set(dockerDigestHeader, "sha256:1b050d6863d30b6a74808fd02277127c138811613d82e944c34f39d62988f234")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1352,7 +1352,7 @@ func TestGitLabPinsServiceNameSubkey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:svc00002") {
+	if !strings.Contains(got, "sha256:1b050d6863d30b6a74808fd02277127c138811613d82e944c34f39d62988f234") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# redis:7") {
@@ -1387,7 +1387,7 @@ func TestGitLabSkipsServiceBareItemAlreadyPinned(t *testing.T) {
 func TestGitLabPinsMultipleServicesInBlock(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:svc00003")
+			w.Header().Set(dockerDigestHeader, "sha256:56e993a2b0f7aaf4c0617999074b27af5026e5bc01edd3c041ac376e966b8274")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1403,7 +1403,7 @@ func TestGitLabPinsMultipleServicesInBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(got, "sha256:svc00003") != 2 {
+	if strings.Count(got, "sha256:56e993a2b0f7aaf4c0617999074b27af5026e5bc01edd3c041ac376e966b8274") != 2 {
 		t.Errorf("expected both services to be pinned, got:\n%s", got)
 	}
 }
@@ -1411,7 +1411,7 @@ func TestGitLabPinsMultipleServicesInBlock(t *testing.T) {
 func TestGitLabPinsServiceInJob(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:svc00004")
+			w.Header().Set(dockerDigestHeader, "sha256:d9dc40e5f6e87ccc67aa40b7910542b857220a92411fa37eecf0ea55564b3ee6")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1427,7 +1427,7 @@ func TestGitLabPinsServiceInJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:svc00004") {
+	if !strings.Contains(got, "sha256:d9dc40e5f6e87ccc67aa40b7910542b857220a92411fa37eecf0ea55564b3ee6") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# postgres:15") {
@@ -1591,7 +1591,7 @@ func TestIsWoodpeckerCI(t *testing.T) {
 func TestWoodpeckerPinsImages(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:woodpecker01")
+			w.Header().Set(dockerDigestHeader, "sha256:5670220ce1e982a5f1bbcdc84ef0d9fdebe4bcf3c00915e3efb0bbbaa1303abf")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1607,7 +1607,7 @@ func TestWoodpeckerPinsImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:woodpecker01") {
+	if !strings.Contains(got, "sha256:5670220ce1e982a5f1bbcdc84ef0d9fdebe4bcf3c00915e3efb0bbbaa1303abf") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# myregistry.example.com/myimage:1.5.0") {
@@ -1655,7 +1655,7 @@ func TestIsDockerfile(t *testing.T) {
 func TestDockerfilePinsFrom(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:dockerfile01")
+			w.Header().Set(dockerDigestHeader, "sha256:25c9661319775853ee92ba2eb781de3135e14b16a784b8215025d5089765ce38")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1671,7 +1671,7 @@ func TestDockerfilePinsFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:dockerfile01") {
+	if !strings.Contains(got, "sha256:25c9661319775853ee92ba2eb781de3135e14b16a784b8215025d5089765ce38") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	// Comment must appear on the line above FROM, not inline.
@@ -1741,7 +1741,7 @@ func TestIsDockerCompose(t *testing.T) {
 func TestComposePinsImages(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, manifestsPath) {
-			w.Header().Set(dockerDigestHeader, "sha256:compose01")
+			w.Header().Set(dockerDigestHeader, "sha256:b6293daaed0b8bcc514642f983761600073a3dc0e4281bae119c83e61e906ffa")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -1757,7 +1757,7 @@ func TestComposePinsImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "sha256:compose01") {
+	if !strings.Contains(got, "sha256:b6293daaed0b8bcc514642f983761600073a3dc0e4281bae119c83e61e906ffa") {
 		t.Errorf(wantDigestInOutput, got)
 	}
 	if !strings.Contains(got, "# myregistry.example.com/myimage:2.0.0") {

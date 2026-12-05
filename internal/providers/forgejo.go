@@ -74,7 +74,13 @@ func (r *forgejoResolver) pinActions(content string) (string, error) {
 
 // fetchSHA tries the configured host first, then falls back to data.forgejo.org
 // (the default Forgejo actions registry) for short refs like actions/checkout.
+// fetchSHA returns the commit SHA for a ref, validated so that a malicious or
+// broken server cannot get arbitrary text written into the scanned files.
 func (r *forgejoResolver) fetchSHA(repo, ref string) (string, error) {
+	return checkedCommitSHA(r.fetchSHAUnchecked(repo, ref))
+}
+
+func (r *forgejoResolver) fetchSHAUnchecked(repo, ref string) (string, error) {
 	sha, err := r.fetchTagSHA(r.host, repo, ref)
 	if err == nil {
 		return sha, nil

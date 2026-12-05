@@ -509,7 +509,7 @@ func TestDockerfileWarnIfDriftedNoDrift(t *testing.T) {
 			json.NewEncoder(w).Encode(map[string]string{"token": "tok"})
 			return
 		}
-		w.Header().Set("Docker-Content-Digest", "sha256:aabbcc")
+		w.Header().Set("Docker-Content-Digest", "sha256:a5b432ee0307be7fa23aa00461f54eee34ba9d45251b5504567d37a8da339dff")
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()

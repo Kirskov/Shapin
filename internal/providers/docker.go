@@ -316,8 +316,13 @@ func (d *dockerResolver) manifestDigest(method, manifestURL, token string, auth 
 	}
 
 	digest := resp.Header.Get(dockerContentDigest)
-	if !strings.HasPrefix(digest, "sha256:") {
+	if digest == "" {
 		return "", errNoDigest
+	}
+	// The digest is written into the scanned files: accept nothing but a
+	// well-formed sha256 digest from the registry.
+	if !imageDigestRegex.MatchString(digest) {
+		return "", fmt.Errorf("registry returned an invalid digest %s", quoteUntrusted(digest))
 	}
 	return digest, nil
 }

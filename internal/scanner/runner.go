@@ -36,16 +36,20 @@ func Run(cfg Config) error {
 	}
 	defer closeOut()
 
-	providerList := []contract.Provider{
-		providers.NewGitHubResolver(cfg.GitHubToken),
-		providers.NewGitLabResolver(cfg.GitLabHost, cfg.GitLabToken, cfg.TagMappings),
-		providers.NewForgejoResolver(cfg.ForgejoHost, cfg.ForgejoToken),
-		providers.NewCircleCIResolver(),
-		providers.NewBitbucketResolver(),
-		providers.NewWoodpeckerResolver(),
-		providers.NewDockerfileResolver(),
-		providers.NewComposeResolver(),
-		providers.NewTerraformResolver(cfg.GitHubToken, cfg.GitLabHost, cfg.GitLabToken, cfg.ForgejoHost, cfg.ForgejoToken),
+	builtins := []namedProvider{
+		{"github", providers.NewGitHubResolver(cfg.GitHubToken)},
+		{"gitlab", providers.NewGitLabResolver(cfg.GitLabHost, cfg.GitLabToken, cfg.TagMappings)},
+		{"forgejo", providers.NewForgejoResolver(cfg.ForgejoHost, cfg.ForgejoToken)},
+		{"circleci", providers.NewCircleCIResolver()},
+		{"bitbucket", providers.NewBitbucketResolver()},
+		{"woodpecker", providers.NewWoodpeckerResolver()},
+		{"dockerfile", providers.NewDockerfileResolver()},
+		{"compose", providers.NewComposeResolver()},
+		{"terraform", providers.NewTerraformResolver(cfg.GitHubToken, cfg.GitLabHost, cfg.GitLabToken, cfg.ForgejoHost, cfg.ForgejoToken)},
+	}
+	providerList, err := buildProviders(builtins, cfg.CustomFiles, cfg.CustomPatterns)
+	if err != nil {
+		return err
 	}
 
 	if cfg.RegistryAuth {
@@ -162,6 +166,61 @@ func Run(cfg Config) error {
 		return checkResult(len(changes), len(allWarnings), fileErrors)
 	}
 	return nil
+}
+
+type namedProvider struct {
+	name     string
+	provider contract.Provider
+}
+
+// buildProviders returns the provider list: user-defined providers first, so
+// that they take precedence over the built-in ones (a file is handled by the
+// first provider that matches it), then the built-in providers.
+func buildProviders(builtins []namedProvider, files []CustomFile, patterns []CustomPattern) ([]contract.Provider, error) {
+	byName := make(map[string]contract.Provider, len(builtins))
+	names := make([]string, 0, len(builtins))
+	for _, b := range builtins {
+		byName[b.name] = b.provider
+		names = append(names, b.name)
+	}
+
+	var list []contract.Provider
+	for i, f := range files {
+		inner, ok := byName[f.As]
+		if !ok {
+			return nil, fmt.Errorf("custom-files[%d]: unknown format %q (valid: %s)", i, f.As, strings.Join(names, ", "))
+		}
+		p, err := providers.NewCustomFileProvider(f.Glob, inner)
+		if err != nil {
+			return nil, fmt.Errorf("custom-files[%d]: %w", i, err)
+		}
+		list = append(list, p)
+	}
+
+	// Patterns sharing the same files glob are applied together, in order.
+	var globs []string
+	byGlob := make(map[string][]string)
+	for i, p := range patterns {
+		if p.Image == "" {
+			return nil, fmt.Errorf("custom-patterns[%d]: missing image pattern", i)
+		}
+		if _, seen := byGlob[p.Files]; !seen {
+			globs = append(globs, p.Files)
+		}
+		byGlob[p.Files] = append(byGlob[p.Files], p.Image)
+	}
+	for _, g := range globs {
+		p, err := providers.NewPatternResolver(g, byGlob[g])
+		if err != nil {
+			return nil, fmt.Errorf("custom-patterns (files %q): %w", g, err)
+		}
+		list = append(list, p)
+	}
+
+	for _, b := range builtins {
+		list = append(list, b.provider)
+	}
+	return list, nil
 }
 
 // useRegistryCredentials loads the Docker CLI credentials and hands them to

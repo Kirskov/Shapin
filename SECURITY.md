@@ -148,7 +148,7 @@ Go's `regexp` package uses a linear-time RE2 engine — catastrophic backtrackin
 
 **T5 — Malicious config file** (medium impact, low likelihood)
 
-A malicious `.shapin.json` could supply attacker-controlled tokens or exclude files from pinning. CLI flags always take precedence. No config values are executed as shell commands.
+A malicious `.shapin.json` could supply attacker-controlled tokens or exclude files from pinning. CLI flags always take precedence. No config values are executed as shell commands. `custom-files` and `custom-patterns` can make Shapin read and rewrite additional files, but only inside the scanned root (`assertWithinRoot`), and only by replacing a captured image reference with its pinned form; user regexes run on Go's linear-time RE2 engine, and captured values must be valid image references.
 
 **T6 — Supply chain compromise of Shapin itself** (high impact, very low likelihood)
 
