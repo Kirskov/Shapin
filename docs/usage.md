@@ -86,7 +86,7 @@ Then rerun `shapin --path .` to resolve the new digest.
 | `--verbose` | `false` | Text output: also list the refs that are already pinned, per file and line |
 | `--registry-auth` | `false` | Use the Docker CLI credentials for private registries (see [Private registries](private-registries.md#private-registries)); command line only |
 | `--exclude` | — | Comma-separated glob patterns of files to skip |
-| `--config` | `.shapin.json` | Path to config file |
+| `--config` | `.shapin.json`, `.config/shapin.json` or `.config/.shapin.json` | Path to config file |
 | `--github-token` | `$GITHUB_TOKEN` | GitHub API token |
 | `--gitlab-token` | `$GITLAB_TOKEN` | GitLab API token |
 | `--gitlab-host` | `https://gitlab.com` | GitLab instance URL |
@@ -133,7 +133,15 @@ Upload example:
 
 ## Config file
 
-All flags can be set in a `.shapin.json` file at the root of your project. CLI flags always take precedence over the config file. The default `.shapin.json` is optional, but a file passed explicitly with `--config` must exist — a missing file is an error.
+All flags can be set in a config file. CLI flags always take precedence over the config file. Shapin looks for it in the current directory, in one of these places:
+
+- `.shapin.json`;
+- `.config/shapin.json`;
+- `.config/.shapin.json`.
+
+The `.config/` directory follows the [dot-config](https://dot-config.github.io) convention and keeps the project root uncluttered. Only one of these files may exist: if Shapin finds several, it stops with an error naming them. Remove the extra ones, or choose one with `--config`.
+
+The default config file is optional, but a file passed explicitly with `--config` must exist — a missing file is an error.
 
 ```json
 {

@@ -38,7 +38,7 @@ User
 
 ## Data flow
 
-1. **CLI** reads flags and optional `.shapin.json` config, then calls `scanner.Run(cfg)`.
+1. **CLI** reads flags and the optional config file (`.shapin.json`, `.config/shapin.json` or `.config/.shapin.json`), then calls `scanner.Run(cfg)`.
 2. **Scanner** walks the directory tree, skipping `node_modules`, `.git`, `vendor`, `dist`.
 3. For each file, the Scanner asks each **Provider** in order whether it matches (`IsMatch`). The first match wins.
 4. Matched files are dispatched to a worker pool (8 concurrent workers).
@@ -109,7 +109,7 @@ Shapin's primary interface is the command-line. All options are documented in [F
 
 ### Config file (`.shapin.json`)
 
-All CLI flags can be persisted in a `.shapin.json` file at the scan root. CLI flags always take precedence. Full schema documented in [Config file](docs/usage.md#config-file).
+All CLI flags can be persisted in a `.shapin.json` file in the current directory, or in `.config/shapin.json` / `.config/.shapin.json` (more than one is an error). CLI flags always take precedence. Full schema documented in [Config file](docs/usage.md#config-file).
 
 ```json
 {
