@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -37,6 +38,7 @@ func main() {
 	configPath := flag.String("config", "", "path to config file (default: .shapin.json)")
 	path := flag.String("path", ".", "path to the project to scan")
 	dryRun := flag.Bool("dry-run", true, "show changes without writing files")
+	check := flag.Bool("check", false, "CI mode: never write files, exit 1 if any ref is unpinned, has drifted or cannot be verified")
 	githubToken := flag.String("github-token", "", "GitHub API token (default: $GITHUB_TOKEN)")
 	gitlabToken := flag.String("gitlab-token", "", "GitLab API token (default: $GITLAB_TOKEN)")
 	gitlabHost := flag.String("gitlab-host", "https://gitlab.com", "GitLab host URL")
@@ -73,6 +75,7 @@ func main() {
 	cfg := scanner.Config{
 		Path:         *path,
 		DryRun:       *dryRun,
+		Check:        *check,
 		GitHubToken:  *githubToken,
 		GitLabToken:  *gitlabToken,
 		GitLabHost:   *gitlabHost,
@@ -100,6 +103,11 @@ func main() {
 	envFallback(&cfg.GitLabToken, "GITLAB_TOKEN")
 	envFallback(&cfg.ForgejoToken, "FORGEJO_TOKEN")
 
+	// Check mode never modifies files, whatever --dry-run says.
+	if cfg.Check {
+		cfg.DryRun = true
+	}
+
 	if cfg.Format != scanner.FormatText && cfg.Format != scanner.FormatJSON && cfg.Format != scanner.FormatSARIF {
 		fmt.Fprintf(os.Stderr, "error: invalid --format %q: must be text, json, or sarif\n", cfg.Format)
 		os.Exit(1)
@@ -113,7 +121,11 @@ func main() {
 	}
 
 	if err := scanner.Run(cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		if errors.Is(err, scanner.ErrCheckFailed) {
+			fmt.Fprintf(os.Stderr, "\n%v\n", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		}
 		os.Exit(1)
 	}
 }

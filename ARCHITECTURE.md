@@ -109,6 +109,7 @@ All CLI flags can be persisted in a `.shapin.json` file at the scan root. CLI fl
 ```json
 {
   "dry-run": false,
+  "check": false,
   "pin-refs": true,
   "pin-images": true,
   "exclude": ["path/to/skip.yml"],

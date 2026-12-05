@@ -14,6 +14,7 @@ const defaultConfigFile = ".shapin.json"
 type ConfigFile struct {
 	Path         *string           `json:"path"`
 	DryRun       *bool             `json:"dry-run"`
+	Check        *bool             `json:"check"`
 	GitHubToken  *string           `json:"github-token"`
 	GitLabToken  *string           `json:"gitlab-token"`
 	GitLabHost   *string           `json:"gitlab-host"`
@@ -59,6 +60,7 @@ func (f *ConfigFile) ApplyTo(cfg *Config, set map[string]bool) {
 	}
 	applyString(f.Path, &cfg.Path, set["path"])
 	applyBool(f.DryRun, &cfg.DryRun, set["dry-run"])
+	applyBool(f.Check, &cfg.Check, set["check"])
 	applyString(f.GitHubToken, &cfg.GitHubToken, set["github-token"])
 	applyString(f.GitLabToken, &cfg.GitLabToken, set["gitlab-token"])
 	applyString(f.GitLabHost, &cfg.GitLabHost, set["gitlab-host"])

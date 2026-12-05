@@ -2,10 +2,12 @@ package scanner
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/Kirskov/Shapin/internal/contract"
@@ -104,6 +106,7 @@ func Run(cfg Config) error {
 
 	var (
 		anyChanged  bool
+		fileErrors  int
 		changes     []FileChange
 		allWarnings []fileWarning
 	)
@@ -113,6 +116,7 @@ func Run(cfg Config) error {
 			return fmt.Errorf("writing output: %w", err)
 		}
 		if res.err != nil {
+			fileErrors++
 			fmt.Fprintf(os.Stderr, "warn: %s: %v\n", files[i], res.err)
 		}
 		if res.change != nil {
@@ -128,20 +132,57 @@ func Run(cfg Config) error {
 	// silently dropped in json/sarif mode.
 	defer printWarnings(allWarnings)
 
+	var renderErr error
 	switch format {
 	case FormatJSON:
-		return renderJSON(out, changes)
+		renderErr = renderJSON(out, changes)
 	case FormatSARIF:
-		return renderSARIF(out, changes, cfg.Version)
+		renderErr = renderSARIF(out, changes, cfg.Version)
+	default:
+		switch {
+		case cfg.Check && anyChanged:
+			fmt.Fprintln(out, "\n(check) No files were modified.")
+		case cfg.DryRun && anyChanged:
+			fmt.Fprintln(out, "\n(dry-run) No files were modified.")
+		case !anyChanged:
+			fmt.Fprintln(out, nothingToDoMessage(cfg.PinActions, cfg.PinImages))
+		}
+	}
+	if renderErr != nil {
+		return renderErr
 	}
 
-	if cfg.DryRun && anyChanged {
-		fmt.Fprintln(out, "\n(dry-run) No files were modified.")
-	} else if !anyChanged {
-		fmt.Fprintln(out, nothingToDoMessage(cfg.PinActions, cfg.PinImages))
+	if cfg.Check {
+		return checkResult(len(changes), len(allWarnings), fileErrors)
 	}
-
 	return nil
+}
+
+// ErrCheckFailed is returned by Run in check mode when the scanned files are
+// not fully pinned: refs would be rewritten, or warnings (drift, `latest`
+// tags, unresolvable refs) or per-file errors were reported.
+var ErrCheckFailed = errors.New("check failed")
+
+// checkResult turns the scan counters into the check-mode verdict.
+func checkResult(changedFiles, warnings, fileErrors int) error {
+	if changedFiles == 0 && warnings == 0 && fileErrors == 0 {
+		return nil
+	}
+	var reasons []string
+	if changedFiles > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d file(s) with unpinned refs", changedFiles))
+	}
+	if warnings > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d warning(s)", warnings))
+	}
+	if fileErrors > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d file(s) could not be processed", fileErrors))
+	}
+	msg := strings.Join(reasons, ", ")
+	if changedFiles > 0 {
+		msg += " — run with --dry-run=false to pin them"
+	}
+	return fmt.Errorf("%w: %s", ErrCheckFailed, msg)
 }
 
 func printWarnings(warnings []fileWarning) {
