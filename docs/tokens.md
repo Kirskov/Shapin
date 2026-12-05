@@ -12,6 +12,7 @@
 | Pinning Gitea actions | By default resolved on github.com: same as GitHub Actions. With `--gitea-actions-url`, `--gitea-token` for private actions (sent to that host only) |
 | Pinning Terraform Git modules | No for public repositories; the matching host token for private ones |
 | Scanning already-pinned files | Same as pinning — already-pinned refs are re-resolved once per run for drift detection |
+| Updating pinned refs (`--update`) | Same tokens as pinning. Each pinned dependency's tags are listed, and with a cooldown GitHub commit dates are fetched too: set `--github-token`, or the anonymous limit is reached quickly |
 
 Prefer passing tokens through the `GITHUB_TOKEN` / `GITLAB_TOKEN` / `FORGEJO_TOKEN` / `GITEA_TOKEN` environment variables (or CI secrets) rather than storing them in a committed `.shapin.json`.
 

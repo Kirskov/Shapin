@@ -15,7 +15,7 @@ shapin --path . --update minor --dry-run=false
 + - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 ```
 
-Shapin rewrites the SHA and the version comment together. As with pinning, the default dry run only prints the diff.
+Shapin rewrites the SHA and the version comment together. As with pinning, the default dry run only prints the diff. Its header says `(updated)` for a file whose pinned refs move, `(pinned)` for a file whose refs are pinned for the first time, and `(pinned, updated)` for both.
 
 ## What is updated
 
