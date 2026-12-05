@@ -124,9 +124,10 @@ func (r *forgejoResolver) updateSource() refSource {
 		name: actionRepoPath,
 		list: func(repo string) ([]remoteTag, error) {
 			// Same lookup order as fetchSHA: the configured host, then the
-			// public actions registry (which never receives the token).
+			// public actions registry (which never receives the token),
+			// unless the resolver serves an instance without fallback (Gitea).
 			tags, err := listOn(r.host, repo)
-			if err != nil && r.host != forgejoActionsHost {
+			if err != nil && r.host != forgejoActionsHost && !r.noFallback {
 				if fallback, err2 := listOn(forgejoActionsHost, repo); err2 == nil {
 					return fallback, nil
 				}

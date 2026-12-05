@@ -21,7 +21,7 @@ Shapin rewrites the SHA and the version comment together. As with pinning, the d
 
 | Ref | Example | Dependency name (for `update-ignore`) |
 |---|---|---|
-| GitHub and Forgejo actions | `uses: actions/checkout@<sha> # v4.1.1` | `actions/checkout` (owner/repo, without a sub-path) |
+| GitHub, Forgejo and Gitea actions | `uses: actions/checkout@<sha> # v4.1.1` | `actions/checkout` (owner/repo, without a sub-path) |
 | GitLab CI components | `component: gitlab.com/org/project/build@<sha> # 1.2.0` | the component path as written, before the `@` |
 | Terraform Git module sources | `source = "git::https://github.com/org/module.git?ref=<sha>" # v5.0.0` | `github.com/org/module` (host and path, without `https://` or `.git`) |
 | Docker images in YAML (`image:`, GitLab `name:` and `services:`, Compose, CircleCI, Bitbucket, Woodpecker) | `image: postgres@sha256:<digest> # postgres:16.4` | the image as written in the comment: `postgres`, `ghcr.io/org/app` |

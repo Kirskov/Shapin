@@ -13,6 +13,7 @@ Each file mixes three kinds of entries:
 | `.github/workflows/ci.yml` | GitHub Actions: actions, sub-directory action, reusable workflow, container and service images |
 | `.github/actions/setup/action.yml` | GitHub composite action |
 | `.forgejo/workflows/ci.yml` | Forgejo Actions (fallback to code.forgejo.org) |
+| `.gitea/workflows/ci.yml`, `.gitea/actions/setup/action.yml` | Gitea Actions (resolved on github.com, or on `--gitea-actions-url`) |
 | `.gitlab-ci.yml` | GitLab CI: components, `$CI_SERVER_FQDN`, version inputs, `image: name:`, services, Dependency Proxy |
 | `.gitlab/ci/plan.yml` | GitLab `spec: inputs:` default |
 | `.circleci/config.yml` | CircleCI |
