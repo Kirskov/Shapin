@@ -132,11 +132,11 @@ Download the binary for your platform from the [releases page](https://github.co
 
 ```sh
 # Example for Linux amd64
-curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.8.2/shapin-v1.8.2-linux-amd64 -o shapin
-curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.8.2/shapin-v1.8.2-linux-amd64.sigstore.json -o shapin.sigstore.json
+curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.9.0/shapin-v1.9.0-linux-amd64 -o shapin
+curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.9.0/shapin-v1.9.0-linux-amd64.sigstore.json -o shapin.sigstore.json
 cosign verify-blob shapin \
   --bundle shapin.sigstore.json \
-  --certificate-identity "https://github.com/Kirskov/Shapin/.github/workflows/release.yml@refs/tags/v1.8.2" \
+  --certificate-identity "https://github.com/Kirskov/Shapin/.github/workflows/release.yml@refs/tags/v1.9.0" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 chmod +x shapin
 sudo mv shapin /usr/local/bin/
@@ -147,13 +147,13 @@ sudo mv shapin /usr/local/bin/
 Images are published to GHCR and available for `linux/amd64` and `linux/arm64`. Always reference by digest, not tag:
 
 ```sh
-docker run --rm -v $(pwd):/repo ghcr.io/kirskov/shapin@sha256:1d879bd138bb09c4171cf6d52fba99aaa39314cd259c552c21163ba430c0045d # v1.8.2 --path /repo
+docker run --rm -v $(pwd):/repo ghcr.io/kirskov/shapin@sha256:2ce2e2c75345fd4dc46a61068d6ef3ce24e5af5e33996f5518f200551122ae0c # v1.9.0 --path /repo
 ```
 
 Apply changes (disable dry-run):
 
 ```sh
-docker run --rm -v $(pwd):/repo ghcr.io/kirskov/shapin@sha256:1d879bd138bb09c4171cf6d52fba99aaa39314cd259c552c21163ba430c0045d # v1.8.2 --path /repo --dry-run=false
+docker run --rm -v $(pwd):/repo ghcr.io/kirskov/shapin@sha256:2ce2e2c75345fd4dc46a61068d6ef3ce24e5af5e33996f5518f200551122ae0c # v1.9.0 --path /repo --dry-run=false
 ```
 
 With API tokens:
@@ -163,7 +163,7 @@ docker run --rm \
   -v $(pwd):/repo \
   -e GITHUB_TOKEN=ghp_xxx \
   -e GITLAB_TOKEN=glpat_xxx \
-  ghcr.io/kirskov/shapin@sha256:1d879bd138bb09c4171cf6d52fba99aaa39314cd259c552c21163ba430c0045d # v1.8.2 --path /repo
+  ghcr.io/kirskov/shapin@sha256:2ce2e2c75345fd4dc46a61068d6ef3ce24e5af5e33996f5518f200551122ae0c # v1.9.0 --path /repo
 ```
 
 The digest for each release is listed on the [releases page](https://github.com/Kirskov/Shapin/releases). Update the digest when upgrading to a new version.
@@ -174,9 +174,9 @@ Images are signed with [cosign](https://github.com/sigstore/cosign) keyless sign
 
 ```sh
 cosign verify \
-  --certificate-identity "https://github.com/Kirskov/Shapin/.github/workflows/release.yml@refs/tags/v1.8.2" \
+  --certificate-identity "https://github.com/Kirskov/Shapin/.github/workflows/release.yml@refs/tags/v1.9.0" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-  ghcr.io/kirskov/shapin@sha256:1d879bd138bb09c4171cf6d52fba99aaa39314cd259c552c21163ba430c0045d # v1.8.2
+  ghcr.io/kirskov/shapin@sha256:2ce2e2c75345fd4dc46a61068d6ef3ce24e5af5e33996f5518f200551122ae0c # v1.9.0
 ```
 
 ### Verify release integrity
@@ -187,21 +187,21 @@ Every release asset can be verified using three independent mechanisms:
 
 ```sh
 # Download the binary and checksum file
-curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.8.2/shapin-v1.8.2-linux-amd64 -o shapin-v1.8.2-linux-amd64
-curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.8.2/checksums.txt -o checksums.txt
+curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.9.0/shapin-v1.9.0-linux-amd64 -o shapin-v1.9.0-linux-amd64
+curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.9.0/checksums.txt -o checksums.txt
 
-# Verify (expected output: "shapin-v1.8.2-linux-amd64: OK")
+# Verify (expected output: "shapin-v1.9.0-linux-amd64: OK")
 sha256sum --ignore-missing -c checksums.txt
 ```
 
 **2. cosign bundle signature** — each binary is signed with [cosign](https://github.com/sigstore/cosign) keyless signing via the Sigstore transparency log:
 
 ```sh
-curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.8.2/shapin-v1.8.2-linux-amd64 -o shapin
-curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.8.2/shapin-v1.8.2-linux-amd64.sigstore.json -o shapin.sigstore.json
+curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.9.0/shapin-v1.9.0-linux-amd64 -o shapin
+curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.9.0/shapin-v1.9.0-linux-amd64.sigstore.json -o shapin.sigstore.json
 cosign verify-blob shapin \
   --bundle shapin.sigstore.json \
-  --certificate-identity "https://github.com/Kirskov/Shapin/.github/workflows/release.yml@refs/tags/v1.8.2" \
+  --certificate-identity "https://github.com/Kirskov/Shapin/.github/workflows/release.yml@refs/tags/v1.9.0" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 # Expected output: Verified OK
 ```
@@ -209,11 +209,11 @@ cosign verify-blob shapin \
 **3. SLSA provenance attestation** — build provenance is attested via the SLSA L3 generator and included in every release as `multiple.intoto.jsonl`:
 
 ```sh
-curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.8.2/multiple.intoto.jsonl -o multiple.intoto.jsonl
+curl -fsSL https://github.com/Kirskov/Shapin/releases/download/v1.9.0/multiple.intoto.jsonl -o multiple.intoto.jsonl
 slsa-verifier verify-artifact shapin \
   --provenance-path multiple.intoto.jsonl \
   --source-uri github.com/Kirskov/Shapin \
-  --source-tag v1.8.2
+  --source-tag v1.9.0
 # Expected output: PASSED: SLSA verification passed
 ```
 
@@ -232,7 +232,7 @@ Two [pre-commit](https://pre-commit.com) hooks are available. pre-commit builds 
 ```yaml
 repos:
   - repo: https://github.com/Kirskov/Shapin
-    rev: <commit-sha> # v1.9.0
+    rev: 4e59bb4753347c8c6b556dcfe2811c5e1161c13a # v1.9.0
     hooks:
       - id: shapin        # fail the commit if a ref is not pinned (--check)
       # - id: shapin-pin  # or pin in place; review and stage the changes, then commit again
@@ -335,7 +335,7 @@ A warning fails the check on purpose: a ref that cannot be resolved (network err
     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   run: |
     docker run --rm -v "$PWD:/repo" -e GITHUB_TOKEN \
-      ghcr.io/kirskov/shapin@sha256:1d879bd138bb09c4171cf6d52fba99aaa39314cd259c552c21163ba430c0045d \
+      ghcr.io/kirskov/shapin@sha256:2ce2e2c75345fd4dc46a61068d6ef3ce24e5af5e33996f5518f200551122ae0c \
       --path /repo --check
 ```
 
@@ -348,7 +348,7 @@ The repository is also a GitHub Action. It builds Shapin from the action's own s
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-- uses: Kirskov/Shapin@<commit-sha> # v1.9.0
+- uses: Kirskov/Shapin@4e59bb4753347c8c6b556dcfe2811c5e1161c13a # v1.9.0
 ```
 
 | Input | Default | Description |
@@ -365,7 +365,7 @@ The repository is also a GitHub Action. It builds Shapin from the action's own s
 Annotations and a failing job in one run:
 
 ```yaml
-- uses: Kirskov/Shapin@<commit-sha> # v1.9.0
+- uses: Kirskov/Shapin@4e59bb4753347c8c6b556dcfe2811c5e1161c13a # v1.9.0
   with:
     format: sarif
     output: shapin.sarif
