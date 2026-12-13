@@ -9,3 +9,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # CodeQL refuses to run when its steps (init, autobuild, analyze,
+      # upload-sarif) are on different versions, so they must move together.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
