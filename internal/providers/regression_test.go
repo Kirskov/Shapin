@@ -399,14 +399,23 @@ func TestDockerIOImageIsResolvedOnDockerHub(t *testing.T) {
 	if want := "registry-1.docker.io/v2/library/alpine/manifests/3.20"; !containsString(asked, want) {
 		t.Errorf("requests %v, want %s", asked, want)
 	}
+
+	// Another registry is still asked directly, not Docker Hub.
+	asked = nil
+	d.resolveImages("image: quay.io/team/app:1.0\n", &warns)
+	if want := "quay.io/v2/team/app/manifests/1.0"; !containsString(asked, want) || containsString(asked, "registry-1.docker.io/v2/team/app/manifests/1.0") {
+		t.Errorf("requests %v, want only %s", asked, want)
+	}
 }
 
 // Lowercase instructions are valid: `from node:22` is pinned like FROM.
 func TestLowercaseFromIsPinned(t *testing.T) {
 	r := NewDockerfileResolver()
 	r.docker = newRegressionDocker()
-	out, warns, err := r.Resolve("from node:22 as build\n", true, true)
-	want := "# node:22\nfrom node@" + regressionDigest + " as build\n"
+	// Only the instruction is pinned: the word "from" elsewhere is not one.
+	in := "from node:22 as build\nRUN echo from node:20\n# from node:18\n"
+	out, warns, err := r.Resolve(in, true, true)
+	want := "# node:22\nfrom node@" + regressionDigest + " as build\nRUN echo from node:20\n# from node:18\n"
 	if err != nil || len(warns) != 0 || out != want {
 		t.Fatalf("err=%v warns=%v\n got %q\nwant %q", err, warns, out, want)
 	}
