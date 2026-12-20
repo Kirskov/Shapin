@@ -69,9 +69,9 @@ const (
 	patternDockerImage  = `(?m)^([^#\n]*image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
 	patternDockerName   = `(?m)^([^#\n]*name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
 	patternGLService    = `(?m)^([\t ]*-[\t ]+['"]?)()(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?[\t ]*)$`
-	patternDockerPinned = `image:\s+['"]?(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
-	patternFromLine     = `(?m)^(FROM[ \t]+` + patternFromFlags + `)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
-	patternFromPinned   = `(?m)^#\s+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)\r?\nFROM[ \t]+` + patternFromFlags + patternImageName + `@(sha256:[0-9a-f]+)`
+	patternDockerPinned = `(?m)^[^#\n]*?image:\s+['"]?(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
+	patternFromLine     = `(?m)^((?i:FROM)[ \t]+` + patternFromFlags + `)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
+	patternFromPinned   = `(?m)^#\s+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)\r?\n(?i:FROM)[ \t]+` + patternFromFlags + patternImageName + `@(sha256:[0-9a-f]+)`
 	// patternImageName matches an image name, optionally prefixed by a
 	// registry with a port (`registry.local:5000/app`). The port is only
 	// consumed when followed by `/`, so `node:20` still splits into name/tag.

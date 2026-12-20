@@ -1066,6 +1066,11 @@ func TestSplitRegistryAndRepo(t *testing.T) {
 		{"registry.gitlab.com/group/image", "registry.gitlab.com", "group/image"},
 		{"ghcr.io/owner/repo", "ghcr.io", "owner/repo"},
 		{"quay.io/prometheus/golang-builder", "quay.io", "prometheus/golang-builder"},
+		// Docker Hub aliases: the API is only served on registry-1.docker.io.
+		{"docker.io/library/alpine", "registry-1.docker.io", "library/alpine"},
+		{"docker.io/alpine", "registry-1.docker.io", "library/alpine"},
+		{"index.docker.io/team/app", "registry-1.docker.io", "team/app"},
+		{"registry-1.docker.io/library/node", "registry-1.docker.io", "library/node"},
 	}
 	for _, c := range cases {
 		host, repo := splitRegistryAndRepo(c.image)
