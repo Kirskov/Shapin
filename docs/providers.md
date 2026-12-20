@@ -64,10 +64,12 @@ component: $CI_SERVER_FQDN/components/sast/sast@3.4.0
 
 Other `$VARIABLE` prefixes (e.g. `$SPLIT_GLOBAL_COMPONENT_ROOT`) cannot be resolved and are left untouched.
 
-For **private components**, pass `--gitlab-token`. Without it a warning is printed:
+For **private components**, pass `--gitlab-token`. Without it the component stays unpinned and is reported as a warning, which makes `--check` fail:
 ```
-warn: GitLab component .../private-comp@v1.0.0: HTTP 404 — try --gitlab-token if this is a private component
+GitLab component .../private-comp@v1.0.0: ref v1.0.0: HTTP 404 — not pinned (try --gitlab-token if this is a private component)
 ```
+
+Commented-out `component:` lines (and `uses:` lines in Actions workflows) are ignored.
 
 **Branch ref warning:**
 Same as GitHub Actions — if the component ref is a well-known branch name, a red warning is printed.

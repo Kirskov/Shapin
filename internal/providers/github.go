@@ -83,7 +83,7 @@ func (r *githubResolver) Resolve(content string, pinActions, pinImages bool) (st
 		return content, warns, nil
 	}
 	r.warnIfDrifted(content, &warns)
-	result, err := r.pinActions(content)
+	result, err := r.pinActions(content, &warns)
 	if err == nil && r.update != nil {
 		result = r.update.updatePinned(result, githubPinnedRegex, r.updateSource(), &warns)
 	}
@@ -102,8 +102,8 @@ func (r *githubResolver) warnIfDrifted(content string, warns *[]string) {
 }
 
 // pinActions pins floating `uses: action@tag` refs to their SHAs.
-func (r *githubResolver) pinActions(content string) (string, error) {
-	return (&actionPinner{name: "GitHub", cache: r.cache, resolve: r.fetchSHA}).pin(content)
+func (r *githubResolver) pinActions(content string, warns *[]string) (string, error) {
+	return (&actionPinner{name: "GitHub", cache: r.cache, resolve: r.fetchSHA}).pin(content, warns)
 }
 
 // fetchSHA returns the commit SHA for a ref, validated so that a malicious or

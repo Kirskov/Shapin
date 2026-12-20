@@ -77,11 +77,14 @@ const (
 	// consumed when followed by `/`, so `node:20` still splits into name/tag.
 	patternImageName = `(?:[a-zA-Z0-9.\-]+:[0-9]+/)?[a-zA-Z0-9_.\-/]+`
 	// patternFromFlags matches FROM flags such as `--platform=$BUILDPLATFORM `.
-	patternFromFlags       = `(?:--[a-zA-Z-]+=\S+[ \t]+)*`
-	patternGHAction        = `(uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
-	patternGHPinned        = `uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
-	patternGLComponent     = `(component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
-	patternGLPinned        = `component:\s+((?:\$CI_SERVER_(?:FQDN|HOST)/)?[a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	patternFromFlags = `(?:--[a-zA-Z-]+=\S+[ \t]+)*`
+	// The `uses:` and `component:` patterns start at the beginning of a line
+	// and refuse a `#` before the key, so commented-out refs are left alone:
+	// a dead ref in a comment must not block pinning the rest of the file.
+	patternGHAction        = `(?m)^([^#\n]*?uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
+	patternGHPinned        = `(?m)^[^#\n]*?uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	patternGLComponent     = `(?m)^([^#\n]*?component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
+	patternGLPinned        = `(?m)^[^#\n]*?component:\s+((?:\$CI_SERVER_(?:FQDN|HOST)/)?[a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
 	patternGLInputTag      = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
 	patternGLMappedVersion = `(?m)^(\s*)([A-Z0-9_]+):\s+(['"]?)([A-Za-z0-9][A-Za-z0-9._\-]*)(['"]?)[^\S\n]*$`
 
@@ -320,7 +323,10 @@ type actionPinner struct {
 	resolve func(repo, ref string) (string, error)
 }
 
-func (ap *actionPinner) pin(content string) (string, error) {
+// A branch ref that cannot be resolved is not fatal (the branch may simply
+// not exist on that repository), but it is reported in warns: the ref stays
+// unpinned, and --check must not pass it as if it were.
+func (ap *actionPinner) pin(content string, warns *[]string) (string, error) {
 	var resolveErr error
 	result := replaceMatches(githubActionRegex, content, func(parts []string) (string, bool) {
 		if resolveErr != nil {
@@ -339,7 +345,7 @@ func (ap *actionPinner) pin(content string) (string, error) {
 		})
 		if err != nil {
 			if isUnstableBranch(ref) {
-				// Non-fatal: branch may not exist on this repo, already warned above.
+				*warns = append(*warns, fmt.Sprintf("%s: %s@%s: %v — not pinned", ap.name, repoPath, ref, err))
 				return "", false
 			}
 			resolveErr = fmt.Errorf("%s: %s@%s: %w", ap.name, repoPath, ref, err)

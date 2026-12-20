@@ -167,7 +167,7 @@ func TestActionPinnerSkipsTagOnlyActions(t *testing.T) {
 	}}
 	content := "    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0\n" +
 		"    uses: SLSA-Framework/slsa-github-generator/.github/workflows/builder_go_slsa3.yml@v2.1.0\n"
-	got, err := ap.pin(content)
+	got, err := ap.pin(content, new([]string))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,5 +203,91 @@ func TestRemoteSHAsAreValidated(t *testing.T) {
 	}
 	if strings.Contains(got, "curl evil") {
 		t.Fatalf("injected content in output:\n%s", got)
+	}
+}
+
+// A commented-out step must neither be resolved nor block the file: its ref
+// may be long gone, and the live steps still have to be pinned.
+func TestCommentedOutActionIsIgnored(t *testing.T) {
+	srv := newFakeGitHubServer(map[string]string{"v4": testFakeSHA})
+	defer srv.Close()
+	r := NewGitHubResolverWithClient("", &http.Client{Transport: rewriteHostTransport{base: srv.URL}})
+
+	gone := "  # - uses: gone/action@v9\n"
+	// Pinned in a comment to a SHA the tag no longer points to: no drift warning.
+	stale := "  # - uses: actions/setup-go@1111111111111111111111111111111111111111 # v4\n"
+	content := "steps:\n  - uses: actions/checkout@v4\n" + gone + stale
+
+	got, warns, err := r.Resolve(content, true, false)
+	if err != nil {
+		t.Fatalf("a commented-out ref must not fail the file: %v", err)
+	}
+	if !strings.Contains(got, "actions/checkout@"+testFakeSHA+" # v4") {
+		t.Errorf("live step not pinned:\n%s", got)
+	}
+	if !strings.Contains(got, gone) || !strings.Contains(got, stale) {
+		t.Errorf("comments must be left untouched:\n%s", got)
+	}
+	if len(warns) != 0 {
+		t.Errorf("comments must not be checked for drift, got: %v", warns)
+	}
+}
+
+// A branch ref that cannot be resolved stays unpinned: it must be reported,
+// or --check would pass a file that is not pinned.
+func TestUnresolvableBranchRefIsWarned(t *testing.T) {
+	srv := newFakeGitHubServer(map[string]string{})
+	defer srv.Close()
+	r := NewGitHubResolverWithClient("", &http.Client{Transport: rewriteHostTransport{base: srv.URL}})
+
+	content := "steps:\n  - uses: some/action@main\n"
+	got, warns, err := r.Resolve(content, true, false)
+	if err != nil {
+		t.Fatalf("an unresolvable branch is not fatal: %v", err)
+	}
+	if got != content {
+		t.Errorf("content must be unchanged, got:\n%s", got)
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "some/action@main") || !strings.Contains(warns[0], "not pinned") {
+		t.Errorf("expected one 'not pinned' warning for some/action@main, got: %v", warns)
+	}
+}
+
+// Same for a GitLab component: it used to be reported on stderr only, so
+// --check passed with the component unpinned.
+func TestUnresolvableGitLabComponentIsWarned(t *testing.T) {
+	srv := newFakeGitLabServer("", "")
+	defer srv.Close()
+	r := NewGitLabResolver("", "", nil)
+	r.client = &http.Client{Transport: rewriteHostTransport{base: srv.URL}}
+
+	content := "include:\n  - component: gitlab.com/group/proj/build@1.2.0\n"
+	got, warns, err := r.Resolve(content, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != content {
+		t.Errorf("content must be unchanged, got:\n%s", got)
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "build@1.2.0") || !strings.Contains(warns[0], "--gitlab-token") {
+		t.Errorf("expected one warning naming the component and --gitlab-token, got: %v", warns)
+	}
+}
+
+// A commented-out component is not resolved: no request, no warning.
+func TestCommentedOutGitLabComponentIsIgnored(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	r := NewGitLabResolver("", "", nil)
+	r.client = &http.Client{Transport: rewriteHostTransport{base: srv.URL}}
+
+	content := "include:\n  # - component: gitlab.com/group/proj/old@0.1.0\n"
+	got, warns, err := r.Resolve(content, true, false)
+	if err != nil || got != content || len(warns) != 0 || requests != 0 {
+		t.Errorf("commented-out component must be ignored: err=%v warns=%v requests=%d\n%s", err, warns, requests, got)
 	}
 }
