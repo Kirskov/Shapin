@@ -5,7 +5,7 @@ body = """
 ### {{ group }}
 
 {% for commit in commits %}
-- {% if commit.scope %}**{{ commit.scope }}**: {% endif %}{{ commit.message }}
+- {% if commit.breaking %}**BREAKING:** {% endif %}{% if commit.scope %}**{{ commit.scope }}**: {% endif %}{{ commit.message }}
 {% endfor %}
 {% endfor %}
 """
