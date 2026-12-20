@@ -30,11 +30,11 @@ var (
 	// text on the line (single-line blocks: `module "x" { source = "..." }`),
 	// but not a comment marker or a string, so commented-out lines (`#`, `//`)
 	// are never rewritten.
-	terraformSourceRegex = mustCompile(`(?m)^(` + hclLinePrefix + `\bsource[ \t]*=[ \t]*")([^"\n]+)(")([^\n]*)`)
+	terraformSourceRegex = regexp.MustCompile(`(?m)^(` + hclLinePrefix + `\bsource[ \t]*=[ \t]*")([^"\n]+)(")([^\n]*)`)
 	// terraformPinnedRegex matches an already-pinned source followed by its
 	// tag comment, either `# tag` / `// tag` or `/* tag */`, and captures
 	// (source, line-comment tag, block-comment tag).
-	terraformPinnedRegex = mustCompile(`(?m)^` + hclLinePrefix + `\bsource[ \t]*=[ \t]*"([^"\n]+)"[ \t]*(?:(?:#|//)[ \t]*(\S+)|/\*[ \t]*(\S+?)[ \t]*\*/)`)
+	terraformPinnedRegex = regexp.MustCompile(`(?m)^` + hclLinePrefix + `\bsource[ \t]*=[ \t]*"([^"\n]+)"[ \t]*(?:(?:#|//)[ \t]*(\S+)|/\*[ \t]*(\S+?)[ \t]*\*/)`)
 )
 
 // gitCredential is HTTP basic auth used for one git host.

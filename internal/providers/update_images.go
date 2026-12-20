@@ -22,7 +22,7 @@ var (
 	// pinnedImageRegex matches a pinned YAML image written by Shapin:
 	// `name@sha256:… # name:tag` (image:, name: and services: entries).
 	// Groups: (image, digest, comment image, tag).
-	pinnedImageRegex = mustCompile(`(?m)^[^#\n]*?(` + patternImageName + `)@(sha256:[0-9a-f]{64})['"]?[ \t]+#[ \t]+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)`)
+	pinnedImageRegex = regexp.MustCompile(`(?m)^[^#\n]*?(` + patternImageName + `)@(sha256:[0-9a-f]{64})['"]?[ \t]+#[ \t]+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)`)
 
 	// linkNextRegex extracts the next page URL of a registry tag listing.
 	linkNextRegex = regexp.MustCompile(`<([^>]+)>\s*;\s*rel="?next"?`)

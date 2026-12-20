@@ -3,12 +3,13 @@ package providers
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
 var (
-	dockerfileFromRegex  = mustCompile(patternFromLine)
-	dockerfileFromPinned = mustCompile(patternFromPinned)
+	dockerfileFromRegex  = regexp.MustCompile(patternFromLine)
+	dockerfileFromPinned = regexp.MustCompile(patternFromPinned)
 )
 
 type dockerfileResolver struct {
@@ -94,16 +95,16 @@ func (r *dockerfileResolver) pinFrom(content string, warns *[]string) string {
 var (
 	// dockerfileArgRegex matches a single `ARG NAME=value` declaration
 	// (optionally quoted) and captures (prefix, name, quote, value, quote, eol).
-	dockerfileArgRegex = mustCompile(`^(ARG[ \t]+)([A-Za-z_][A-Za-z0-9_]*)=(["']?)([^"'\s]+)(["']?)([ \t]*\r?)$`)
+	dockerfileArgRegex = regexp.MustCompile(`^(ARG[ \t]+)([A-Za-z_][A-Za-z0-9_]*)=(["']?)([^"'\s]+)(["']?)([ \t]*\r?)$`)
 	// dockerfileFromOperandRegex captures the image operand of a FROM line,
 	// after any --flag=value options.
-	dockerfileFromOperandRegex = mustCompile(`^(?i:FROM)[ \t]+` + patternFromFlags + `(\S+)`)
+	dockerfileFromOperandRegex = regexp.MustCompile(`^(?i:FROM)[ \t]+` + patternFromFlags + `(\S+)`)
 	// buildArgRefRegex matches $NAME and ${NAME...} references.
-	buildArgRefRegex = mustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
+	buildArgRefRegex = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
 	// imageTagVarRegex matches an operand `image:${VAR}` / `image:$VAR`.
-	imageTagVarRegex = mustCompile(`^(` + patternImageName + `):\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
+	imageTagVarRegex = regexp.MustCompile(`^(` + patternImageName + `):\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
 	// wholeVarRegex matches an operand that is exactly `${VAR}` / `$VAR`.
-	wholeVarRegex = mustCompile(`^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
+	wholeVarRegex = regexp.MustCompile(`^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
 )
 
 // argUsage describes how a build arg is used as a FROM operand.
@@ -232,7 +233,7 @@ func (r *dockerfileResolver) pinArgValue(name, image, value string, warns *[]str
 
 // untaggedFromOperandRegex matches a FROM image with no tag, digest, registry
 // port nor variable: it silently follows `latest`.
-var untaggedFromOperandRegex = mustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.\-/]*$`)
+var untaggedFromOperandRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.\-/]*$`)
 
 // warnUntaggedFrom warns about FROM images without a tag. `scratch` and the
 // names of earlier build stages (`FROM build AS final`) are not images.

@@ -22,18 +22,18 @@ const (
 // dockerImageRegex is shared between GitHub and GitLab scanners.
 // Matches `image: registry/name:tag` (with optional quotes).
 // Does not match digest refs (image@sha256:...) — those are already pinned.
-var dockerImageRegex = mustCompile(patternDockerImage)
+var dockerImageRegex = regexp.MustCompile(patternDockerImage)
 
 // dockerNameRegex matches `name: registry/name:tag` — used by GitLab CI's
 // extended image syntax where `image:` is a mapping with a `name:` sub-key.
-var dockerNameRegex = mustCompile(patternDockerName)
+var dockerNameRegex = regexp.MustCompile(patternDockerName)
 
 // dockerServiceRegex matches bare list items like `  - postgres:15` inside
 // GitLab CI services: blocks.
-var dockerServiceRegex = mustCompile(patternGLService)
+var dockerServiceRegex = regexp.MustCompile(patternGLService)
 
 // dockerPinnedRegex matches already-pinned `image: name@sha256:digest # tag`.
-var dockerPinnedRegex = mustCompile(patternDockerPinned)
+var dockerPinnedRegex = regexp.MustCompile(patternDockerPinned)
 
 // dockerResolver resolves image tags to digests. Registry access is
 // anonymous unless registry credentials were provided (--registry-auth); see
@@ -615,7 +615,7 @@ func yamlKey(trimmed string) string {
 
 // untaggedImageRegex matches `image: name` with no tag nor digest, i.e. the
 // moving `latest` tag. Groups: (name).
-var untaggedImageRegex = mustCompile(`(?m)^[^#\n]*?image:[ \t]+['"]?([a-zA-Z0-9][a-zA-Z0-9_.\-/]*)['"]?[ \t]*(?:#[^\n]*)?\r?$`)
+var untaggedImageRegex = regexp.MustCompile(`(?m)^[^#\n]*?image:[ \t]+['"]?([a-zA-Z0-9][a-zA-Z0-9_.\-/]*)['"]?[ \t]*(?:#[^\n]*)?\r?$`)
 
 // warnUntaggedImages warns about images without a tag: they cannot be pinned
 // and silently follow `latest`. An image named next to a `build:` key is

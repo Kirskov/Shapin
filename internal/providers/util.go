@@ -415,10 +415,6 @@ func actionRepoPath(action string) string {
 	return strings.Join(strings.SplitN(action, "/", 3)[:2], "/")
 }
 
-func mustCompile(pattern string) *regexp.Regexp {
-	return regexp.MustCompile(pattern)
-}
-
 // newHTTPClient returns an http.Client with a sensible default timeout.
 func newHTTPClient() *http.Client {
 	return &http.Client{Timeout: httpTimeout}

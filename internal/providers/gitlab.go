@@ -24,18 +24,18 @@ var gitlabCIRootFiles = []string{
 
 // gitlabInputTagRegex matches an input key containing TAG with an image:tag value.
 // e.g. `      TRIVY_TAG: "aquasec/trivy:0.69.3"`
-var gitlabInputTagRegex = mustCompile(patternGLInputTag)
+var gitlabInputTagRegex = regexp.MustCompile(patternGLInputTag)
 
 // gitlabMappedVersionRegex matches a bare version input whose key has a known stem.
 // e.g. `  TF_VERSION: "1.14.8"` or `  TF_VERSION: 1.14.8`
-var gitlabMappedVersionRegex = mustCompile(patternGLMappedVersion)
+var gitlabMappedVersionRegex = regexp.MustCompile(patternGLMappedVersion)
 
 // gitlabComponentRegex matches GitLab CI component refs:
 // `component: gitlab.com/group/project/name@ref`
-var gitlabComponentRegex = mustCompile(patternGLComponent)
+var gitlabComponentRegex = regexp.MustCompile(patternGLComponent)
 
 // gitlabPinnedComponentRegex matches already-pinned component refs.
-var gitlabPinnedComponentRegex = mustCompile(patternGLPinned)
+var gitlabPinnedComponentRegex = regexp.MustCompile(patternGLPinned)
 
 const defaultGitLabHost = "https://gitlab.com"
 
