@@ -10,8 +10,9 @@ import (
 
 // pinnedRef is a line of a scanned file that is already pinned.
 type pinnedRef struct {
-	line int    // 1-based line number
-	text string // display text: trimmed line, hashes shortened, sanitized
+	line  int    // 1-based line number
+	text  string // display text: trimmed line, hashes shortened, sanitized
+	image bool   // an image digest (sha256:…), not a commit SHA
 }
 
 var (
@@ -45,9 +46,22 @@ func findPinned(content string) []pinnedRef {
 				text += "  " + prev
 			}
 		}
-		refs = append(refs, pinnedRef{line: i + 1, text: displaySafe(shortenHashes(text))})
+		refs = append(refs, pinnedRef{line: i + 1, text: displaySafe(shortenHashes(text)), image: strings.Contains(line, "sha256:")})
 	}
 	return refs
+}
+
+// onlyChecked keeps the pinned refs of the kinds a run checks: with
+// --pin-images=false, images are not reported as checked, and the same for
+// refs with --pin-refs=false.
+func onlyChecked(refs []pinnedRef, pinActions, pinImages bool) []pinnedRef {
+	kept := refs[:0]
+	for _, r := range refs {
+		if (r.image && pinImages) || (!r.image && pinActions) {
+			kept = append(kept, r)
+		}
+	}
+	return kept
 }
 
 // changeLabel describes the changes from original to updated, for the diff

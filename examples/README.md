@@ -38,6 +38,10 @@ cd examples
 # What would be pinned (dry run, writes nothing)
 go run ../cmd/shapin
 
+# Images only, or CI refs and Terraform modules only: the summary says what was not checked
+go run ../cmd/shapin --pin-refs=false
+go run ../cmd/shapin --pin-images=false
+
 # Updates too, by level
 go run ../cmd/shapin --update patch
 go run ../cmd/shapin --update minor

@@ -30,12 +30,12 @@ func TestFindPinned(t *testing.T) {
 	}, "\n")
 	got := findPinned(content)
 	want := []pinnedRef{
-		{2, "uses: actions/checkout@" + short + " # v7.0.1"},
-		{4, "image: node@" + dshort + " # node:20"},
-		{6, "FROM golang@" + dshort + " AS builder  # golang:1.27.4-alpine"},
-		{7, `source = "git::https://example.com/m.git?ref=` + short + `" # v1.2.0`},
-		{8, "IMAGE ?= alpine:3.20@" + dshort},
-		{10, `TF_DIGEST: "` + dshort + ` # hashicorp/terraform:1.14.8"`},
+		{2, "uses: actions/checkout@" + short + " # v7.0.1", false},
+		{4, "image: node@" + dshort + " # node:20", true},
+		{6, "FROM golang@" + dshort + " AS builder  # golang:1.27.4-alpine", true},
+		{7, `source = "git::https://example.com/m.git?ref=` + short + `" # v1.2.0`, false},
+		{8, "IMAGE ?= alpine:3.20@" + dshort, true},
+		{10, `TF_DIGEST: "` + dshort + ` # hashicorp/terraform:1.14.8"`, true},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d refs, want %d:\n%+v", len(got), len(want), got)
@@ -44,6 +44,12 @@ func TestFindPinned(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("ref %d:\n got %+v\nwant %+v", i, got[i], want[i])
 		}
+	}
+	if refs := onlyChecked(findPinned(content), true, false); len(refs) != 2 || refs[0].line != 2 || refs[1].line != 7 {
+		t.Errorf("refs only: %+v", refs)
+	}
+	if imgs := onlyChecked(findPinned(content), false, true); len(imgs) != 4 {
+		t.Errorf("images only: %+v", imgs)
 	}
 }
 
@@ -77,15 +83,24 @@ func TestPinnedSummary(t *testing.T) {
 }
 
 // End to end, offline: already pinned files are listed with --verbose only,
-// and the summary counts them.
+// and the summary counts them. With --pin-images=false, pinned images are not
+// counted nor listed: they were not checked.
 func TestRunVerbose(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "Dockerfile"), []byte("# golang:1.27.4-alpine\nFROM golang@"+dig64+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	workflow := filepath.Join(root, ".github", "workflows", "ci.yml")
+	if err := os.MkdirAll(filepath.Dir(workflow), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(workflow, []byte("steps:\n  - uses: a/b@"+sha40+" # v1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	run := func(verbose bool) string {
 		out := filepath.Join(t.TempDir(), "out.txt")
-		// pin-images=false: no registry request (no drift check), the file is still scanned.
+		// pin-images=false: no registry request. The drift check of the action
+		// fails offline and is skipped.
 		if err := Run(Config{Path: root, DryRun: true, PinActions: true, Format: FormatText, Output: out, Verbose: verbose}); err != nil {
 			t.Fatal(err)
 		}
@@ -93,11 +108,11 @@ func TestRunVerbose(t *testing.T) {
 		return string(b)
 	}
 	quiet := run(false)
-	if strings.Contains(quiet, "Already pinned:") || !strings.Contains(quiet, "Nothing to do — image pinning is disabled") {
+	if strings.Contains(quiet, "Already pinned:") || !strings.Contains(quiet, "Everything already pinned — 1 ref(s) in 2 file(s). Run with --verbose to list them. Images were not checked (--pin-images=false).") {
 		t.Errorf("default output:\n%s", quiet)
 	}
 	verbose := run(true)
-	if !strings.Contains(verbose, "Already pinned:\n  "+filepath.Join(root, "Dockerfile")+"\n       2  FROM golang@"+dshort+"  # golang:1.27.4-alpine") {
+	if !strings.Contains(verbose, "Already pinned:\n  "+workflow+"\n       2  uses: a/b@") || strings.Contains(verbose, "FROM golang") {
 		t.Errorf("verbose output:\n%s", verbose)
 	}
 
