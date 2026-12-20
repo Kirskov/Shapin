@@ -15,6 +15,6 @@ Each credential is only sent:
 
 When a registry's token service is on another host, the credentials are not sent and the error says so. Credentials never appear in the output, warnings or errors.
 
-`--registry-auth` is accepted on the command line only, not in `.shapin.json`: a configuration file committed in a scanned repository (for example in a pull request) cannot make Shapin use your credentials.
+`--registry-auth` is accepted on the command line only: a configuration file committed in a scanned repository (for example in a pull request) cannot make Shapin use your credentials. A `.shapin.json` that sets `registry-auth` is an error.
 
 In GitHub Actions, run `docker/login-action` before Shapin and pass `--registry-auth`.

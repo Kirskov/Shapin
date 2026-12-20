@@ -16,6 +16,8 @@
 
 Prefer passing tokens through the `GITHUB_TOKEN` / `GITLAB_TOKEN` / `FORGEJO_TOKEN` / `GITEA_TOKEN` environment variables (or CI secrets) rather than storing them in a committed `.shapin.json`.
 
+The hosts tokens are sent to (`--gitlab-host`, `--forgejo-host`, `--gitea-actions-url`) are accepted on the command line only, not in `.shapin.json`: a config file committed in the scanned repository (for example in a merge request) cannot redirect a CI token to another server.
+
 ## Rate limiting
 
 API calls are automatically retried on HTTP 429 (rate limited) or 503 responses. The retry delay is read from the `Retry-After` or `X-RateLimit-Reset` headers, falling back to 60 seconds. Up to 3 retries are attempted before giving up.

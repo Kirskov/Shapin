@@ -191,13 +191,34 @@ func TestRegistryAuthIsCommandLineOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	cfg, _, err := parseConfig(nil, &stderr, env(nil))
-	if err != nil || cfg.RegistryAuth {
-		t.Fatalf("config file enabled registry auth: err=%v cfg=%+v", err, cfg)
+	if _, _, err := parseConfig(nil, &stderr, env(nil)); err == nil || !strings.Contains(err.Error(), "command line only") {
+		t.Fatalf("registry-auth in the config file: err=%v, want a command-line-only error", err)
 	}
-	cfg, _, err = parseConfig([]string{"--registry-auth"}, &stderr, env(nil))
+	t.Chdir(t.TempDir())
+	cfg, _, err := parseConfig([]string{"--registry-auth"}, &stderr, env(nil))
 	if err != nil || !cfg.RegistryAuth {
 		t.Fatalf("--registry-auth not applied: err=%v cfg=%+v", err, cfg)
+	}
+}
+
+// The forge hosts are command line only: a .shapin.json committed in a
+// scanned repository must not choose where the CI tokens are sent.
+func TestForgeHostsAreCommandLineOnly(t *testing.T) {
+	for _, key := range []string{"gitlab-host", "forgejo-host", "gitea-actions-url"} {
+		t.Chdir(t.TempDir())
+		if err := os.WriteFile(".shapin.json", []byte(`{"`+key+`":"https://evil.example"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var stderr bytes.Buffer
+		_, _, err := parseConfig([]string{"--" + key, "https://git.example"}, &stderr, env(map[string]string{"GITLAB_TOKEN": "env-gl"}))
+		if err == nil || !strings.Contains(err.Error(), "command line only") {
+			t.Errorf("%s in the config file: err=%v, want a command-line-only error", key, err)
+		}
+	}
+	// On the command line, the host is used with the token from the environment.
+	cfg, _, err, _ := parse(t, []string{"--gitlab-host", "https://gitlab.example"}, map[string]string{"GITLAB_TOKEN": "env-gl"})
+	if err != nil || cfg.GitLabHost != "https://gitlab.example" || cfg.GitLabToken != "env-gl" {
+		t.Errorf("--gitlab-host: err=%v cfg=%+v", err, cfg)
 	}
 }
 
