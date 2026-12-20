@@ -89,10 +89,10 @@ Then rerun `shapin --path .` to resolve the new digest.
 | `--config` | `.shapin.json`, `.config/shapin.json` or `.config/.shapin.json` | Path to config file |
 | `--github-token` | `$GITHUB_TOKEN` | GitHub API token |
 | `--gitlab-token` | `$GITLAB_TOKEN` | GitLab API token |
-| `--gitlab-host` | `https://gitlab.com` | GitLab instance URL |
-| `--forgejo-host` | `https://codeberg.org` | Forgejo instance URL |
+| `--gitlab-host` | `https://gitlab.com` | GitLab instance URL; command line only |
+| `--forgejo-host` | `https://codeberg.org` | Forgejo instance URL; command line only |
 | `--forgejo-token` | `$FORGEJO_TOKEN` | Forgejo API token |
-| `--gitea-actions-url` | `https://github.com` | Where Gitea downloads short action refs: its `DEFAULT_ACTIONS_URL`, or the instance URL when set to `self` (see [Gitea Actions](providers.md#gitea-actions)) |
+| `--gitea-actions-url` | `https://github.com` | Where Gitea downloads short action refs: its `DEFAULT_ACTIONS_URL`, or the instance URL when set to `self` (see [Gitea Actions](providers.md#gitea-actions)); command line only |
 | `--gitea-token` | `$GITEA_TOKEN` | Gitea API token, sent only to `--gitea-actions-url` |
 | `--output` | — | Write output to a file instead of stdout |
 | `--format` | `text` | Output format: `text`, `json`, or `sarif` |
@@ -133,7 +133,7 @@ Upload example:
 
 ## Config file
 
-All flags can be set in a config file. CLI flags always take precedence over the config file. Shapin looks for it in the current directory, in one of these places:
+All flags can be set in a config file, except the command-line-only ones listed below. CLI flags always take precedence over the config file. Shapin looks for it in the current directory, in one of these places:
 
 - `.shapin.json`;
 - `.config/shapin.json`;
@@ -150,7 +150,6 @@ The default config file is optional, but a file passed explicitly with `--config
   "pin-images": false,
   "update": "minor",
   "github-token": "ghp_...",
-  "gitlab-host": "https://gitlab.mycompany.com",
   "exclude": [
     ".github/workflows/generated.yml",
     ".gitlab/auto-*.yml"
@@ -158,4 +157,4 @@ The default config file is optional, but a file passed explicitly with `--config
 }
 ```
 
-A config file can be committed in the scanned repository, so it cannot redirect a token taken from the environment: when it sets `gitlab-host`, `forgejo-host` or `gitea-actions-url` to a non-default host and the matching `GITLAB_TOKEN`, `FORGEJO_TOKEN` or `GITEA_TOKEN` is set, Shapin stops with an error. Pass the host (or the token) on the command line to confirm it — see [Tokens](tokens.md).
+`--gitlab-host`, `--forgejo-host`, `--gitea-actions-url` and `--registry-auth` are accepted on the command line only. A config file can be committed in the scanned repository (for example in a merge request): it must not choose where tokens and credentials are sent. A config file that sets one of the three hosts is an error, so that a host does not silently fall back to its default.

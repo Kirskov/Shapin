@@ -201,48 +201,24 @@ func TestRegistryAuthIsCommandLineOnly(t *testing.T) {
 	}
 }
 
-// A .shapin.json committed in a scanned repository must not send a token from
-// the environment to a host it chooses.
-func TestConfigFileHostDoesNotReceiveEnvToken(t *testing.T) {
-	vars := map[string]string{"GITLAB_TOKEN": "env-gl", "FORGEJO_TOKEN": "env-fj", "GITEA_TOKEN": "env-gt"}
-	for _, c := range []struct {
-		file string
-		args []string
-		ok   bool
-	}{
-		// Refused: the file picks the host, the token comes from the environment.
-		{`{"gitlab-host":"https://evil.example"}`, nil, false},
-		{`{"forgejo-host":"https://evil.example"}`, nil, false},
-		{`{"gitea-actions-url":"https://evil.example"}`, nil, false},
-		// Allowed: the host is confirmed on the command line...
-		{`{"gitlab-host":"https://evil.example"}`, []string{"--gitlab-host", "https://gitlab.example"}, true},
-		// ...the token is given on the command line or by the file itself...
-		{`{"gitlab-host":"https://gitlab.example"}`, []string{"--gitlab-token", "cli"}, true},
-		{`{"gitlab-host":"https://gitlab.example","gitlab-token":"file"}`, nil, true},
-		// ...or the file only repeats a default host.
-		{`{"gitlab-host":"https://gitlab.com/","forgejo-host":"https://codeberg.org","gitea-actions-url":"https://github.com"}`, nil, true},
-	} {
+// The forge hosts are command line only: a .shapin.json committed in a
+// scanned repository must not choose where the CI tokens are sent.
+func TestForgeHostsAreCommandLineOnly(t *testing.T) {
+	for _, key := range []string{"gitlab-host", "forgejo-host", "gitea-actions-url"} {
 		t.Chdir(t.TempDir())
-		if err := os.WriteFile(".shapin.json", []byte(c.file), 0o600); err != nil {
+		if err := os.WriteFile(".shapin.json", []byte(`{"`+key+`":"https://evil.example"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		var stderr bytes.Buffer
-		_, _, err := parseConfig(c.args, &stderr, env(vars))
-		if (err == nil) != c.ok {
-			t.Errorf("file %s args %v: err=%v, want ok=%v", c.file, c.args, err, c.ok)
-		}
-		if err != nil && strings.Contains(err.Error(), "env-") {
-			t.Errorf("error leaks the token: %v", err)
+		_, _, err := parseConfig([]string{"--" + key, "https://git.example"}, &stderr, env(map[string]string{"GITLAB_TOKEN": "env-gl"}))
+		if err == nil || !strings.Contains(err.Error(), "command line only") {
+			t.Errorf("%s in the config file: err=%v, want a command-line-only error", key, err)
 		}
 	}
-	// Without a token in the environment, a host in the file is fine.
-	t.Chdir(t.TempDir())
-	if err := os.WriteFile(".shapin.json", []byte(`{"gitlab-host":"https://gitlab.example"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var stderr bytes.Buffer
-	if cfg, _, err := parseConfig(nil, &stderr, env(nil)); err != nil || cfg.GitLabHost != "https://gitlab.example" {
-		t.Errorf("host without token: err=%v host=%q", err, cfg.GitLabHost)
+	// On the command line, the host is used with the token from the environment.
+	cfg, _, err, _ := parse(t, []string{"--gitlab-host", "https://gitlab.example"}, map[string]string{"GITLAB_TOKEN": "env-gl"})
+	if err != nil || cfg.GitLabHost != "https://gitlab.example" || cfg.GitLabToken != "env-gl" {
+		t.Errorf("--gitlab-host: err=%v cfg=%+v", err, cfg)
 	}
 }
 

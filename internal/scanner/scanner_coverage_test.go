@@ -225,14 +225,12 @@ func TestLoadConfigFileInvalidJSON(t *testing.T) {
 
 func TestConfigFileApplyTo(t *testing.T) {
 	f := true
-	host := "https://gitlab.example.com"
 	token := "mytoken"
 	exclude := []string{"*.skip.yml"}
 	mappings := map[string]string{"MYAPP": "registry/myapp"}
 
 	cf := &ConfigFile{
 		DryRun:      &f,
-		GitLabHost:  &host,
 		GitLabToken: &token,
 		Exclude:     exclude,
 		TagMappings: mappings,
@@ -243,9 +241,6 @@ func TestConfigFileApplyTo(t *testing.T) {
 
 	if !cfg.DryRun {
 		t.Error("expected DryRun=true")
-	}
-	if cfg.GitLabHost != host {
-		t.Errorf("expected GitLabHost=%q, got %q", host, cfg.GitLabHost)
 	}
 	if cfg.GitLabToken != token {
 		t.Errorf("expected GitLabToken=%q, got %q", token, cfg.GitLabToken)

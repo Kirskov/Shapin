@@ -33,10 +33,7 @@ type ConfigFile struct {
 	FailOnUpdate       *bool             `json:"fail-on-update"`
 	GitHubToken        *string           `json:"github-token"`
 	GitLabToken        *string           `json:"gitlab-token"`
-	GitLabHost         *string           `json:"gitlab-host"`
-	ForgejoHost        *string           `json:"forgejo-host"`
 	ForgejoToken       *string           `json:"forgejo-token"`
-	GiteaActionsURL    *string           `json:"gitea-actions-url"`
 	GiteaToken         *string           `json:"gitea-token"`
 	PinActions         *bool             `json:"pin-refs"`
 	PinImages          *bool             `json:"pin-images"`
@@ -73,7 +70,34 @@ func LoadConfigFile(path string) (*ConfigFile, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("parsing config file %s: %w", path, err)
 	}
+	if err := rejectCommandLineOnly(data); err != nil {
+		return nil, fmt.Errorf("config file %s: %w", path, err)
+	}
 	return &cfg, nil
+}
+
+// commandLineOnly lists the options a config file may not set. A config file
+// can be committed in the scanned repository (for example in a merge
+// request): if it could choose the forge hosts, it would decide where the
+// GITLAB_TOKEN, FORGEJO_TOKEN and GITEA_TOKEN of the CI are sent.
+var commandLineOnly = []string{"gitlab-host", "forgejo-host", "gitea-actions-url"}
+
+// rejectCommandLineOnly returns an error naming the first command-line-only
+// option set in a config file. It fails loudly rather than ignoring the key,
+// so that a config that used to set a host does not silently switch back to
+// the default one.
+func rejectCommandLineOnly(data []byte) error {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(data, &keys); err != nil {
+		return err
+	}
+	for _, k := range commandLineOnly {
+		if _, ok := keys[k]; ok {
+			return fmt.Errorf("%q is accepted on the command line only (--%s), so that a config file committed "+
+				"in the scanned repository cannot choose where tokens are sent", k, k)
+		}
+	}
+	return nil
 }
 
 // findDefaultConfigFile returns the default config file present in the
@@ -119,10 +143,7 @@ func (f *ConfigFile) ApplyTo(cfg *Config, set map[string]bool) {
 	}
 	applyString(f.GitHubToken, &cfg.GitHubToken, set["github-token"])
 	applyString(f.GitLabToken, &cfg.GitLabToken, set["gitlab-token"])
-	applyString(f.GitLabHost, &cfg.GitLabHost, set["gitlab-host"])
-	applyString(f.ForgejoHost, &cfg.ForgejoHost, set["forgejo-host"])
 	applyString(f.ForgejoToken, &cfg.ForgejoToken, set["forgejo-token"])
-	applyString(f.GiteaActionsURL, &cfg.GiteaActionsURL, set["gitea-actions-url"])
 	applyString(f.GiteaToken, &cfg.GiteaToken, set["gitea-token"])
 	applyBool(f.PinActions, &cfg.PinActions, set["pin-refs"])
 	applyBool(f.PinImages, &cfg.PinImages, set["pin-images"])
