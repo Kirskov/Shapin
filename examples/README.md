@@ -6,7 +6,8 @@ Each file mixes three kinds of entries:
 
 - **unpinned refs and images**, which Shapin pins;
 - **refs and images already pinned to old versions**, which are checked for drift and moved by `--update`;
-- **cases left as is**, which are local actions, branch refs, `latest`, `FROM scratch`, `slsa-github-generator`, Terraform registry modules, orbs and pipes.
+- **cases left as is**, which are local actions, branch refs, `latest`, `FROM scratch`, `slsa-github-generator`, Terraform registry modules, orbs and pipes;
+- **refs that cannot be resolved**, which are reported (so `--check` fails), and **commented-out refs**, which are ignored.
 
 | File | Provider |
 |---|---|

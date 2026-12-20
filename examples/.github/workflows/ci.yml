@@ -28,6 +28,8 @@ jobs:
       # Left as is
       - uses: ./.github/actions/setup       # local action
       - uses: actions/checkout@main         # branch ref: warning
+      - uses: kirskov/no-such-action@main   # cannot be resolved: warning, --check fails
+      # - uses: kirskov/removed-action@v1   # commented out: ignored
 
   latest:
     runs-on: ubuntu-latest
