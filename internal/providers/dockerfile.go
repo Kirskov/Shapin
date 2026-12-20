@@ -3,12 +3,13 @@ package providers
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
 var (
-	dockerfileFromRegex  = mustCompile(patternFromLine)
-	dockerfileFromPinned = mustCompile(patternFromPinned)
+	dockerfileFromRegex  = regexp.MustCompile(patternFromLine)
+	dockerfileFromPinned = regexp.MustCompile(patternFromPinned)
 )
 
 type dockerfileResolver struct {
@@ -37,6 +38,7 @@ func (r *dockerfileResolver) Resolve(content string, _, pinImages bool) (string,
 	}
 	var warns []string
 	r.warnIfDrifted(content, &warns)
+	warnUntaggedFrom(content, &warns)
 	content = r.pinFrom(content, &warns)
 	content = r.docker.updateFromLines(content, &warns)
 	return r.pinBuildArgs(content, &warns), warns, nil
@@ -93,16 +95,16 @@ func (r *dockerfileResolver) pinFrom(content string, warns *[]string) string {
 var (
 	// dockerfileArgRegex matches a single `ARG NAME=value` declaration
 	// (optionally quoted) and captures (prefix, name, quote, value, quote, eol).
-	dockerfileArgRegex = mustCompile(`^(ARG[ \t]+)([A-Za-z_][A-Za-z0-9_]*)=(["']?)([^"'\s]+)(["']?)([ \t]*\r?)$`)
+	dockerfileArgRegex = regexp.MustCompile(`^(ARG[ \t]+)([A-Za-z_][A-Za-z0-9_]*)=(["']?)([^"'\s]+)(["']?)([ \t]*\r?)$`)
 	// dockerfileFromOperandRegex captures the image operand of a FROM line,
 	// after any --flag=value options.
-	dockerfileFromOperandRegex = mustCompile(`^FROM[ \t]+` + patternFromFlags + `(\S+)`)
+	dockerfileFromOperandRegex = regexp.MustCompile(`^(?i:FROM)[ \t]+` + patternFromFlags + `(\S+)`)
 	// buildArgRefRegex matches $NAME and ${NAME...} references.
-	buildArgRefRegex = mustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
+	buildArgRefRegex = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
 	// imageTagVarRegex matches an operand `image:${VAR}` / `image:$VAR`.
-	imageTagVarRegex = mustCompile(`^(` + patternImageName + `):\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
+	imageTagVarRegex = regexp.MustCompile(`^(` + patternImageName + `):\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
 	// wholeVarRegex matches an operand that is exactly `${VAR}` / `$VAR`.
-	wholeVarRegex = mustCompile(`^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
+	wholeVarRegex = regexp.MustCompile(`^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
 )
 
 // argUsage describes how a build arg is used as a FROM operand.
@@ -227,6 +229,30 @@ func (r *dockerfileResolver) pinArgValue(name, image, value string, warns *[]str
 		return "", false
 	}
 	return ref + "@" + digest, true
+}
+
+// untaggedFromOperandRegex matches a FROM image with no tag, digest, registry
+// port nor variable: it silently follows `latest`.
+var untaggedFromOperandRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.\-/]*$`)
+
+// warnUntaggedFrom warns about FROM images without a tag. `scratch` and the
+// names of earlier build stages (`FROM build AS final`) are not images.
+func warnUntaggedFrom(content string, warns *[]string) {
+	stages := map[string]bool{"scratch": true}
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimRight(line, "\r")
+		m := dockerfileFromOperandRegex.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		operand := m[1]
+		if untaggedFromOperandRegex.MatchString(operand) && !stages[strings.ToLower(operand)] {
+			*warns = append(*warns, fmt.Sprintf("Dockerfile FROM %s: no tag — pin to an explicit tag", operand))
+		}
+		if rest := strings.Fields(line[len(m[0]):]); len(rest) >= 2 && strings.EqualFold(rest[0], "AS") {
+			stages[strings.ToLower(rest[1])] = true
+		}
+	}
 }
 
 // setClient allows tests to inject a fake HTTP client.

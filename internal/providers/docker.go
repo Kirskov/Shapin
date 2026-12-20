@@ -22,18 +22,18 @@ const (
 // dockerImageRegex is shared between GitHub and GitLab scanners.
 // Matches `image: registry/name:tag` (with optional quotes).
 // Does not match digest refs (image@sha256:...) — those are already pinned.
-var dockerImageRegex = mustCompile(patternDockerImage)
+var dockerImageRegex = regexp.MustCompile(patternDockerImage)
 
 // dockerNameRegex matches `name: registry/name:tag` — used by GitLab CI's
 // extended image syntax where `image:` is a mapping with a `name:` sub-key.
-var dockerNameRegex = mustCompile(patternDockerName)
+var dockerNameRegex = regexp.MustCompile(patternDockerName)
 
 // dockerServiceRegex matches bare list items like `  - postgres:15` inside
 // GitLab CI services: blocks.
-var dockerServiceRegex = mustCompile(patternGLService)
+var dockerServiceRegex = regexp.MustCompile(patternGLService)
 
 // dockerPinnedRegex matches already-pinned `image: name@sha256:digest # tag`.
-var dockerPinnedRegex = mustCompile(patternDockerPinned)
+var dockerPinnedRegex = regexp.MustCompile(patternDockerPinned)
 
 // dockerResolver resolves image tags to digests. Registry access is
 // anonymous unless registry credentials were provided (--registry-auth); see
@@ -88,13 +88,18 @@ func newDockerResolver() *dockerResolver {
 // in the given content. Non-fatal: leaves unresolvable images untouched.
 func (d *dockerResolver) resolveImages(content string, warns *[]string) string {
 	d.warnIfDrifted(content, warns)
+	warnUntaggedImages(content, warns)
 	return d.pinImageRefs(dockerImageRegex, content, warns)
 }
 
 // resolveImageNames replaces `name: name:tag` with `name: name@sha256:xxx # tag`
 // for GitLab CI's extended image syntax (image: {name: ..., entrypoint: ...}).
+// Only `name:` keys of an `image:` mapping or of a `services:` entry are
+// images: `artifacts: name: coverage:report` is not.
 func (d *dockerResolver) resolveImageNames(content string, warns *[]string) string {
-	return d.pinImageRefs(dockerNameRegex, content, warns)
+	return d.pinImageRefsWhere(dockerNameRegex, content, warns, func(start int) bool {
+		return isImageNameKey(content, start)
+	})
 }
 
 // resolveServices pins bare list items in GitLab CI services: blocks,
@@ -158,11 +163,20 @@ func isServicesKey(trimmed string) bool {
 // longer reference — e.g. `node:20@sha256:...` (already pinned) — and is left
 // untouched rather than being rewritten into a broken reference.
 func (d *dockerResolver) pinImageRefs(re *regexp.Regexp, content string, warns *[]string) string {
+	return d.pinImageRefsWhere(re, content, warns, nil)
+}
+
+// pinImageRefsWhere is pinImageRefs restricted to the matches, given by their
+// start offset, that keep accepts (all of them when keep is nil).
+func (d *dockerResolver) pinImageRefsWhere(re *regexp.Regexp, content string, warns *[]string, keep func(start int) bool) string {
 	var b strings.Builder
 	last := 0
 	for _, loc := range re.FindAllStringSubmatchIndex(content, -1) {
 		start, end := loc[0], loc[1]
 		if end < len(content) && strings.IndexByte("@:/", content[end]) >= 0 {
+			continue
+		}
+		if keep != nil && !keep(start) {
 			continue
 		}
 		parts := make([]string, len(loc)/2)
@@ -496,6 +510,14 @@ func (d *dockerResolver) requestToken(authURL string, auth registryAuth) (string
 func splitRegistryAndRepo(image string) (registryHost, repoPath string) {
 	parts := strings.SplitN(image, "/", 2)
 	if len(parts) == 2 && (strings.Contains(parts[0], ".") || strings.Contains(parts[0], ":")) {
+		if isDockerHubAlias(parts[0]) {
+			// `docker.io/node` is Docker Hub, whose API is not served on
+			// docker.io itself (it redirects to www.docker.com).
+			if !strings.Contains(parts[1], "/") {
+				return dockerHubRegistry, "library/" + parts[1]
+			}
+			return dockerHubRegistry, parts[1]
+		}
 		return parts[0], parts[1]
 	}
 	if !strings.Contains(image, "/") {
@@ -503,3 +525,207 @@ func splitRegistryAndRepo(image string) (registryHost, repoPath string) {
 	}
 	return dockerHubRegistry, image
 }
+
+// isDockerHubAlias reports whether a registry host names Docker Hub.
+func isDockerHubAlias(host string) bool {
+	return normalizeRegistryHost(host) == dockerHubKey
+}
+
+// isImageNameKey reports whether the `name:` key on the line starting at
+// lineStart belongs to an image: the value of an `image:` key (block or flow
+// mapping) or an entry of a `services:` list.
+func isImageNameKey(content string, lineStart int) bool {
+	lines := strings.Split(content[:lineStart], "\n")
+	lines = lines[:len(lines)-1] // the lines before this one
+	line, _, _ := strings.Cut(content[lineStart:], "\n")
+	keyCol := strings.Index(line, "name:")
+	if keyCol < 0 {
+		return false
+	}
+	if strings.Contains(line[:keyCol], "image:") {
+		return true // `image: { name: node:22 }`
+	}
+	var parent string
+	if item := strings.TrimLeft(line, " \t"); strings.HasPrefix(item, "-") {
+		parent = sequenceParent(lines, yamlIndent(line))
+	} else {
+		parent = mappingParent(lines, keyCol)
+	}
+	if isKeyLine(parent, "image") || isKeyLine(parent, "services") {
+		return true
+	}
+	// `.img: &img` holding `name: alpine:3.20`, used as `image: *img`.
+	return anchorUsedAsImage(content, anchorOf(parent))
+}
+
+// anchorOf returns the anchor defined on a key line (`.img: &img` → "img").
+func anchorOf(keyLine string) string {
+	_, rest, ok := strings.Cut(keyLine, ":")
+	rest = strings.TrimSpace(rest)
+	if !ok || !strings.HasPrefix(rest, "&") {
+		return ""
+	}
+	name, _, _ := strings.Cut(rest[1:], " ")
+	return name
+}
+
+// anchorUsedAsImage reports whether the alias *anchor is used where an image
+// is expected: `image: *anchor`, `<<: *anchor` inside an `image:` mapping, or
+// `- *anchor` in a `services:` list.
+func anchorUsedAsImage(content, anchor string) bool {
+	if anchor == "" {
+		return false
+	}
+	alias := "*" + anchor
+	lines := strings.Split(content, "\n")
+	for i, line := range lines {
+		trimmed, _, ok := yamlLine(line)
+		if !ok || !strings.Contains(trimmed, alias) {
+			continue
+		}
+		value := func(prefix string) bool {
+			rest, found := strings.CutPrefix(trimmed, prefix)
+			return found && yamlKey(strings.TrimSpace(rest)) == alias
+		}
+		switch {
+		case value("image:"):
+			return true
+		case value("<<:") && isKeyLine(mappingParent(lines[:i], keyColumn(line)), "image"):
+			return true
+		case value("-") && isKeyLine(sequenceParent(lines[:i], yamlIndent(line)), "services"):
+			return true
+		}
+	}
+	return false
+}
+
+// isKeyLine reports whether a normalized key line opens the given key, with
+// no inline value other than an anchor or a tag (`image: &default`).
+func isKeyLine(line, key string) bool {
+	rest, ok := strings.CutPrefix(line, key+":")
+	rest = strings.TrimSpace(rest)
+	return ok && (rest == "" || rest[0] == '&' || rest[0] == '!')
+}
+
+// mappingParent returns the key owning a mapping whose keys sit at column
+// col, looking up from the end of lines. When the mapping is a list entry
+// (`- alias: db` above `  name: x`), the key owning the list is returned.
+func mappingParent(lines []string, col int) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		trimmed, indent, ok := yamlLine(lines[i])
+		if !ok || indent >= col {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "-") {
+			return sequenceParent(lines[:i], indent)
+		}
+		return yamlKey(trimmed)
+	}
+	return ""
+}
+
+// sequenceParent returns the key owning a list whose `-` sit at column col.
+// The list may be indented like its key (`services:` then `- x`).
+func sequenceParent(lines []string, col int) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		trimmed, indent, ok := yamlLine(lines[i])
+		if !ok || indent > col || (indent == col && strings.HasPrefix(trimmed, "-")) {
+			continue
+		}
+		return yamlKey(trimmed)
+	}
+	return ""
+}
+
+// yamlLine returns a line without indentation and its indentation; ok is
+// false for blank and comment lines.
+func yamlLine(line string) (trimmed string, indent int, ok bool) {
+	trimmed = strings.TrimSpace(line)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		return "", 0, false
+	}
+	return trimmed, yamlIndent(line), true
+}
+
+func yamlIndent(line string) int { return len(line) - len(strings.TrimLeft(line, " \t")) }
+
+// yamlKey normalizes a key line: `- services:  # db` → `services:`.
+func yamlKey(trimmed string) string {
+	trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, "-"))
+	if i := strings.Index(trimmed, " #"); i >= 0 {
+		trimmed = strings.TrimSpace(trimmed[:i])
+	}
+	return trimmed
+}
+
+// untaggedImageRegex matches `image: name` with no tag nor digest, i.e. the
+// moving `latest` tag. Groups: (name).
+var untaggedImageRegex = regexp.MustCompile(patternLinePrefix + `image:[ \t]+['"]?([a-zA-Z0-9][a-zA-Z0-9_.\-/]*)['"]?[ \t]*(?:#[^\n]*)?\r?$`)
+
+// warnUntaggedImages warns about images without a tag: they cannot be pinned
+// and silently follow `latest`. An image named next to a `build:` key is
+// built locally; an `image:` action input (under `with:`) and the `image:` of
+// a Docker action (under `runs:`, a Dockerfile path such as `Dockerfile`) are
+// not registry images: all are left alone.
+func warnUntaggedImages(content string, warns *[]string) {
+	var lines []string
+	for _, loc := range untaggedImageRegex.FindAllStringSubmatchIndex(content, -1) {
+		if lines == nil {
+			lines = strings.Split(content, "\n")
+		}
+		row := strings.Count(content[:loc[0]], "\n")
+		line := lines[row]
+		col := strings.Index(line, "image:")
+		parent := mappingParent(lines[:row], col)
+		if isKeyLine(parent, "with") || isKeyLine(parent, "runs") || hasSiblingKey(lines, row, col, "build") {
+			continue
+		}
+		name := content[loc[2]:loc[3]]
+		*warns = append(*warns, fmt.Sprintf("docker image %s: no tag — pin to an explicit tag", name))
+	}
+}
+
+// hasSiblingKey reports whether the mapping holding the key at column col on
+// line row also has the given key. A mapping may be a list entry, opened by
+// a `- key:` line whose key also sits at column col.
+func hasSiblingKey(lines []string, row, col int, key string) bool {
+	matches := func(trimmed string) bool {
+		return strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(trimmed, "-")), key+":")
+	}
+	// Upwards, up to the line opening the mapping.
+	if !strings.HasPrefix(strings.TrimSpace(lines[row]), "-") {
+		for i := row - 1; i >= 0; i-- {
+			trimmed, _, ok := yamlLine(lines[i])
+			if !ok || keyColumn(lines[i]) > col {
+				continue
+			}
+			if keyColumn(lines[i]) < col {
+				break
+			}
+			if matches(trimmed) {
+				return true
+			}
+			if strings.HasPrefix(trimmed, "-") {
+				break // the entry's first key
+			}
+		}
+	}
+	// Downwards, up to the next entry or the end of the mapping.
+	for i := row + 1; i < len(lines); i++ {
+		trimmed, _, ok := yamlLine(lines[i])
+		if !ok || keyColumn(lines[i]) > col {
+			continue
+		}
+		if keyColumn(lines[i]) < col || strings.HasPrefix(trimmed, "-") {
+			break
+		}
+		if matches(trimmed) {
+			return true
+		}
+	}
+	return false
+}
+
+// keyColumn returns the column of the first key on a line, after any list
+// marker (`  - build: .` → 4).
+func keyColumn(line string) int { return len(line) - len(strings.TrimLeft(line, " \t-")) }

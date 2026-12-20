@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -15,10 +16,10 @@ const (
 
 // githubActionRegex matches `uses: owner/repo@ref` or `uses: owner/repo/subdir@ref`
 // and captures: full match, owner/repo[/subdir], ref
-var githubActionRegex = mustCompile(patternGHAction)
+var githubActionRegex = regexp.MustCompile(patternGHAction)
 
 // githubPinnedRegex matches already-pinned refs: `uses: action@sha # tag`
-var githubPinnedRegex = mustCompile(patternGHPinned)
+var githubPinnedRegex = regexp.MustCompile(patternGHPinned)
 
 type githubResolver struct {
 	token  string

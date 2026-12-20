@@ -54,6 +54,7 @@ func TestParseGitModuleSource(t *testing.T) {
 		{"bitbucket.org/org/repo?ref=v1", "https://bitbucket.org/org/repo.git", "v1", true},
 		{"git@github.com:org/repo.git?ref=v1", "https://github.com/org/repo.git", "v1", true},
 		{"git::ssh://git@gitlab.example.com:2222/grp/sub/proj.git?ref=v1", "https://gitlab.example.com/grp/sub/proj.git", "v1", true},
+		{"git::https://git.example.com:8443/org/repo.git?ref=v1", "https://git.example.com:8443/org/repo.git", "v1", true}, // https port kept
 		{"git::https://github.com/org/repo.git", "https://github.com/org/repo.git", "", true},
 		{"terraform-aws-modules/vpc/aws", "", "", false}, // registry
 		{"./modules/vpc", "", "", false},                      // local

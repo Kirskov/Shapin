@@ -30,11 +30,11 @@ var (
 	// text on the line (single-line blocks: `module "x" { source = "..." }`),
 	// but not a comment marker or a string, so commented-out lines (`#`, `//`)
 	// are never rewritten.
-	terraformSourceRegex = mustCompile(`(?m)^(` + hclLinePrefix + `\bsource[ \t]*=[ \t]*")([^"\n]+)(")([^\n]*)`)
+	terraformSourceRegex = regexp.MustCompile(`(?m)^(` + hclLinePrefix + `\bsource[ \t]*=[ \t]*")([^"\n]+)(")([^\n]*)`)
 	// terraformPinnedRegex matches an already-pinned source followed by its
 	// tag comment, either `# tag` / `// tag` or `/* tag */`, and captures
 	// (source, line-comment tag, block-comment tag).
-	terraformPinnedRegex = mustCompile(`(?m)^` + hclLinePrefix + `\bsource[ \t]*=[ \t]*"([^"\n]+)"[ \t]*(?:(?:#|//)[ \t]*(\S+)|/\*[ \t]*(\S+?)[ \t]*\*/)`)
+	terraformPinnedRegex = regexp.MustCompile(`(?m)^` + hclLinePrefix + `\bsource[ \t]*=[ \t]*"([^"\n]+)"[ \t]*(?:(?:#|//)[ \t]*(\S+)|/\*[ \t]*(\S+?)[ \t]*\*/)`)
 )
 
 // gitCredential is HTTP basic auth used for one git host.
@@ -321,7 +321,7 @@ func splitGitAddress(base string, forcedGit bool) (host, path string, ok bool) {
 	if m := scpLikeRegex.FindStringSubmatch(base); m != nil && !strings.Contains(base, "://") {
 		return m[2], m[3], true
 	}
-	if _, rest, found := strings.Cut(base, "://"); found {
+	if scheme, rest, found := strings.Cut(base, "://"); found {
 		if !forcedGit {
 			return "", "", false // plain https:// is an HTTP archive, not Git
 		}
@@ -329,8 +329,12 @@ func splitGitAddress(base string, forcedGit bool) (host, path string, ok bool) {
 		if i := strings.LastIndexByte(hostPart, '@'); i >= 0 {
 			hostPart = hostPart[i+1:] // drop user info
 		}
-		if h, _, err := splitHostPort(hostPart); err == nil {
-			hostPart = h // ssh ports do not apply to the HTTPS lookup
+		if !strings.EqualFold(scheme, "https") {
+			// An ssh port does not apply to the HTTPS lookup; an https one
+			// (`git::https://host:8443/…`) is where the server listens.
+			if h, _, err := splitHostPort(hostPart); err == nil {
+				hostPart = h
+			}
 		}
 		return hostPart, path, hostPart != ""
 	}

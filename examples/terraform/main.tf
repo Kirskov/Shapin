@@ -17,6 +17,12 @@ module "iam_user" {
 # Single-line block: the tag is recorded as /* v5.0.0 */
 module "vpc_inline" { source = "git::https://github.com/terraform-aws-modules/terraform-aws-vpc.git?ref=v5.0.0" }
 
+# The port of an https:// source is kept (an ssh:// port is not: it does not
+# apply to the HTTPS lookup). git.example.com does not exist: warning.
+module "self_hosted" {
+  source = "git::https://git.example.com:8443/platform/network.git?ref=v1.0.0"
+}
+
 # Already pinned: --update moves it (no cooldown: Git carries no dates)
 module "sg" {
   source = "git::https://github.com/terraform-aws-modules/terraform-aws-security-group.git?ref=43974e94067251ee464018288aa44862d0adba22" # v5.1.0

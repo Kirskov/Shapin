@@ -13,16 +13,17 @@ Each file mixes three kinds of entries:
 |---|---|
 | `.github/workflows/ci.yml` | GitHub Actions: actions, sub-directory action, reusable workflow, container and service images |
 | `.github/actions/setup/action.yml` | GitHub composite action |
+| `.github/actions/docker-build/action.yml` | GitHub Docker action: `image: Dockerfile` is a path, left as is |
 | `.forgejo/workflows/ci.yml` | Forgejo Actions (fallback to code.forgejo.org) |
 | `.gitea/workflows/ci.yml`, `.gitea/actions/setup/action.yml` | Gitea Actions (resolved on github.com, or on `--gitea-actions-url`) |
-| `.gitlab-ci.yml` | GitLab CI: components, `$CI_SERVER_FQDN`, version inputs, `image: name:`, services, Dependency Proxy |
+| `.gitlab-ci.yml` | GitLab CI: components, `$CI_SERVER_FQDN`, version inputs, `image: name:`, services, Dependency Proxy, `name:` keys that are not images, an anchored `image: *alias` |
 | `.gitlab/ci/plan.yml` | GitLab `spec: inputs:` default |
 | `.circleci/config.yml` | CircleCI |
 | `bitbucket-pipelines.yml` | Bitbucket Pipelines |
 | `.woodpecker.yml`, `.woodpecker/deploy.yml` | Woodpecker CI |
-| `images/app.df`, `images/debug.df` | Dockerfile: `ARG` tag, `--platform`, `AS` alias, variants. They are read as Dockerfiles through `custom-files`; the `.df` name keeps OpenSSF Scorecard from flagging their deliberately unpinned images |
-| `compose.yml` | Docker Compose, including a ghcr.io image |
-| `terraform/main.tf` | Terraform Git module sources: `git::https`, `github.com` shorthand, `//subdir`, single-line block |
+| `images/app.df`, `images/debug.df` | Dockerfile: `ARG` tag, `--platform`, `AS` alias, variants, lowercase `from`, `FROM` with no tag, stage names. They are read as Dockerfiles through `custom-files`; the `.df` name keeps OpenSSF Scorecard from flagging their deliberately unpinned images |
+| `compose.yml` | Docker Compose: ghcr.io and `docker.io/…` images, an image with no tag, an image built locally |
+| `terraform/main.tf` | Terraform Git module sources: `git::https`, `github.com` shorthand, `//subdir`, single-line block, https port |
 | `ci/pipeline.yml`, `Makefile` | `custom-files` and `custom-patterns` from `examples/.shapin.json` |
 
 Do not add files named `Dockerfile*` or `*.dockerfile` here: Scorecard scans Dockerfiles anywhere in the repository and would report their unpinned images.

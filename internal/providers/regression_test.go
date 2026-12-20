@@ -342,3 +342,158 @@ func TestHashOutsideCommentDoesNotHideRef(t *testing.T) {
 		t.Error("component after a quoted # is not matched")
 	}
 }
+
+// GitLab `name:` keys are images only inside `image:` or a `services:` entry.
+func TestGitLabNameKeyOnlyInImageContext(t *testing.T) {
+	r := NewGitLabResolver("", "", nil)
+	r.docker = newRegressionDocker()
+	in := "job:\n" +
+		"  image:\n    name: node:22\n    entrypoint: [\"\"]\n" +
+		"  services:\n    - name: postgres:16\n      alias: db\n    - alias: cache\n      name: redis:7\n" +
+		"  artifacts:\n    name: coverage:report\n" +
+		"  environment:\n    name: review:app\n" +
+		"other:\n  image: &img\n    name: alpine:3.20\n" +
+		".base: &base\n  name: busybox:1.36\n  entrypoint: [\"\"]\n" +
+		"uses-anchor:\n  image: *base\n" +
+		".svc: &svc\n  name: mariadb:11\n" +
+		"with-services:\n  services:\n    - *svc\n" +
+		".unused: &unused\n  name: release:v1\n"
+	out, warns, err := r.Resolve(in, false, true)
+	if err != nil || len(warns) != 0 {
+		t.Fatalf("err=%v warns=%v", err, warns)
+	}
+	for _, want := range []string{
+		"name: node@" + regressionDigest + " # node:22\n",
+		"- name: postgres@" + regressionDigest + " # postgres:16\n",
+		"name: redis@" + regressionDigest + " # redis:7\n",
+		"name: alpine@" + regressionDigest + " # alpine:3.20\n",
+		"name: busybox@" + regressionDigest + " # busybox:1.36\n",
+		"name: mariadb@" + regressionDigest + " # mariadb:11\n",
+		"name: release:v1\n", // anchor never used as an image
+		"name: coverage:report\n",
+		"name: review:app\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+// docker.io/… is Docker Hub: its API is served on registry-1.docker.io.
+func TestDockerIOImageIsResolvedOnDockerHub(t *testing.T) {
+	var asked []string
+	d := newDockerResolver()
+	d.client = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		asked = append(asked, req.URL.Host+req.URL.Path)
+		h := http.Header{}
+		if strings.Contains(req.URL.Path, "/manifests/") {
+			h.Set("Docker-Content-Digest", regressionDigest)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: h, Body: http.NoBody, Request: req}, nil
+	})}
+	var warns []string
+	out := d.resolveImages("image: docker.io/alpine:3.20\n", &warns)
+	if len(warns) != 0 || out != "image: docker.io/alpine@"+regressionDigest+" # docker.io/alpine:3.20\n" {
+		t.Fatalf("warns=%v out=%q", warns, out)
+	}
+	if want := "registry-1.docker.io/v2/library/alpine/manifests/3.20"; !containsString(asked, want) {
+		t.Errorf("requests %v, want %s", asked, want)
+	}
+
+	// Another registry is still asked directly, not Docker Hub.
+	asked = nil
+	d.resolveImages("image: quay.io/team/app:1.0\n", &warns)
+	if want := "quay.io/v2/team/app/manifests/1.0"; !containsString(asked, want) || containsString(asked, "registry-1.docker.io/v2/team/app/manifests/1.0") {
+		t.Errorf("requests %v, want only %s", asked, want)
+	}
+}
+
+// Lowercase instructions are valid: `from node:22` is pinned like FROM.
+func TestLowercaseFromIsPinned(t *testing.T) {
+	r := NewDockerfileResolver()
+	r.docker = newRegressionDocker()
+	// Only the instruction is pinned: the word "from" elsewhere is not one.
+	in := "from node:22 as build\nRUN echo from node:20\n# from node:18\n"
+	out, warns, err := r.Resolve(in, true, true)
+	want := "# node:22\nfrom node@" + regressionDigest + " as build\nRUN echo from node:20\n# from node:18\n"
+	if err != nil || len(warns) != 0 || out != want {
+		t.Fatalf("err=%v warns=%v\n got %q\nwant %q", err, warns, out, want)
+	}
+}
+
+// An image without a tag follows `latest`: warn, so that --check fails.
+func TestUntaggedImagesAreWarned(t *testing.T) {
+	df := NewDockerfileResolver()
+	df.docker = newRegressionDocker()
+	_, warns, _ := df.Resolve("FROM node AS build\nFROM build AS test\nFROM scratch\nFROM ${BASE}\n", true, true)
+	var noTag []string
+	for _, w := range warns {
+		if strings.Contains(w, "no tag") {
+			noTag = append(noTag, w)
+		}
+	}
+	if len(noTag) != 1 || !strings.Contains(noTag[0], "FROM node: no tag") {
+		t.Errorf("Dockerfile warns = %v, want a no-tag warning for node only", warns)
+	}
+
+	compose := NewComposeResolver()
+	compose.docker = newRegressionDocker()
+	in := "services:\n" +
+		"  db:\n    image: postgres # no tag\n" +
+		"  app:\n    build: .\n    image: myapp\n" +
+		"  web:\n    image: \"myweb\"\n    build:\n      context: .\n" +
+		"  env:\n    image: $REGISTRY/app\n"
+	_, warns, _ = compose.Resolve(in, true, true)
+	if len(warns) != 1 || !strings.Contains(warns[0], "docker image postgres: no tag") {
+		t.Errorf("compose warns = %v, want one for postgres only", warns)
+	}
+
+	srv := newFakeGitHubServer(map[string]string{"v1": testFakeSHA})
+	defer srv.Close()
+	gh := NewGitHubResolverWithClient("", &http.Client{Transport: rewriteHost(srv.URL)})
+	gh.docker = newRegressionDocker()
+	in = "jobs:\n  a:\n    runs-on: ubuntu-latest\n    container:\n      image: node\n    steps:\n" +
+		"      - uses: some/action@" + testFakeSHA + " # v1\n        with:\n          image: myapp\n"
+	_, warns, _ = gh.Resolve(in, false, true)
+	if len(warns) != 1 || !strings.Contains(warns[0], "docker image node: no tag") {
+		t.Errorf("workflow warns = %v, want one for node only", warns)
+	}
+
+	// A Docker action builds its image from a Dockerfile: not a registry image.
+	_, warns, _ = gh.Resolve("name: build\nruns:\n  using: docker\n  image: Dockerfile\n", false, true)
+	if len(warns) != 0 {
+		t.Errorf("action.yml warns = %v, want none", warns)
+	}
+}
+
+// --update and drift detection skip commented-out images, like pinning does.
+func TestCommentedOutPinnedImageIsIgnored(t *testing.T) {
+	mux := fakeRegistry(t, []string{"1.2.0", "1.2.5"})
+	r := NewComposeResolver()
+	r.setClient(&http.Client{Transport: mux})
+	r.UseUpdatePolicy(mustPolicy(t, UpdatePatch, 0))
+	in := "services:\n  a:\n    # image: reg.example/app@" + imageDigest("1.2.0") + " # reg.example/app:1.2.0\n" +
+		"    image: reg.example/app@" + imageDigest("1.2.0") + " # reg.example/app:1.2.0\n"
+	out, warns, err := r.Resolve(in, true, true)
+	if err != nil || len(warns) != 0 {
+		t.Fatalf("err=%v warns=%v", err, warns)
+	}
+	want := "services:\n  a:\n    # image: reg.example/app@" + imageDigest("1.2.0") + " # reg.example/app:1.2.0\n" +
+		"    image: reg.example/app@" + imageDigest("1.2.5") + " # reg.example/app:1.2.5\n"
+	if out != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+}
+
+func containsString(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

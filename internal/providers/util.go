@@ -66,12 +66,12 @@ func stripDependencyProxyPrefix(imageRef string) (string, bool) {
 // Regex pattern constants — centralised so no pattern is duplicated across files.
 const (
 	patternSHA          = `^[0-9a-f]{40}$`
-	patternDockerImage  = `(?m)^([^#\n]*image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
-	patternDockerName   = `(?m)^([^#\n]*name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
+	patternDockerImage  = `(?m)^(` + patternLineBody + `image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
+	patternDockerName   = `(?m)^(` + patternLineBody + `name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
 	patternGLService    = `(?m)^([\t ]*-[\t ]+['"]?)()(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?[\t ]*)$`
-	patternDockerPinned = `image:\s+['"]?(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
-	patternFromLine     = `(?m)^(FROM[ \t]+` + patternFromFlags + `)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
-	patternFromPinned   = `(?m)^#\s+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)\r?\nFROM[ \t]+` + patternFromFlags + patternImageName + `@(sha256:[0-9a-f]+)`
+	patternDockerPinned = patternLinePrefix + `image:\s+['"]?(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
+	patternFromLine     = `(?m)^((?i:FROM)[ \t]+` + patternFromFlags + `)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
+	patternFromPinned   = `(?m)^#\s+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)\r?\n(?i:FROM)[ \t]+` + patternFromFlags + patternImageName + `@(sha256:[0-9a-f]+)`
 	// patternImageName matches an image name, optionally prefixed by a
 	// registry with a port (`registry.local:5000/app`). The port is only
 	// consumed when followed by `/`, so `node:20` still splits into name/tag.
@@ -413,10 +413,6 @@ func cachedResolver(cache *syncCache, prefix string, fetch func(ref, tag string)
 // actionRepoPath extracts "owner/repo" from an action path like "owner/repo/subdir".
 func actionRepoPath(action string) string {
 	return strings.Join(strings.SplitN(action, "/", 3)[:2], "/")
-}
-
-func mustCompile(pattern string) *regexp.Regexp {
-	return regexp.MustCompile(pattern)
 }
 
 // newHTTPClient returns an http.Client with a sensible default timeout.

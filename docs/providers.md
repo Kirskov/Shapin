@@ -213,6 +213,12 @@ Using `latest` as a tag is not pinnable to a meaningful digest — a warning is 
 warn: docker image postgres:latest: avoid 'latest' — pin to an explicit tag
 ```
 
+An image with no tag at all (`image: postgres`) follows `latest` too and gets a `no tag` warning, except next to a `build:` key (the image is built locally) for an `image:` action input under `with:`, and for the `image:` of a Docker action under `runs:` (a Dockerfile path).
+
+A `name:` key is only read as an image inside an `image:` mapping or a `services:` entry, including through a YAML anchor (`.img: &img` with `name: alpine:3.20`, used as `image: *img`, `<<: *img` or `- *img` under `services:`): `artifacts: name:` and `environment: name:` are left alone.
+
+Images written with a Docker Hub host (`docker.io/library/alpine:3.20`, `docker.io/alpine:3.20`) are resolved on Docker Hub and keep their written name.
+
 **Limitations:**
 - `extends:` and `!reference` template includes are not followed
 
@@ -293,7 +299,7 @@ FROM golang:1.27.4-alpine AS builder
 FROM golang@sha256:... AS builder
 ```
 
-`FROM scratch` is left untouched. Flags such as `--platform=$BUILDPLATFORM` are preserved, and the digest is the multi-arch index, valid on every platform.
+Instructions are case-insensitive (`from node:22` is pinned too). `FROM scratch` and earlier stage names (`FROM build AS final`) are left untouched; an image with no tag (`FROM node`) gets a `no tag` warning. Flags such as `--platform=$BUILDPLATFORM` are preserved, and the digest is the multi-arch index, valid on every platform.
 
 **Images from build args:** when the image or its tag comes from an `ARG` with a default value, the default is pinned:
 
@@ -350,7 +356,7 @@ module "vpc" {
 
 Supported source forms: `git::https://…`, `git::ssh://…`, the `github.com/…` and `bitbucket.org/…` shorthands, and `git@host:path`. A `//subdir` and other query parameters (e.g. `depth=1`) are preserved. Annotated tags are resolved to the commit they point to. Single-line blocks (`module "x" { source = "…" }`) are pinned too; the ref is then recorded as `/* v5.0.0 */`, since a `#` comment would swallow the closing brace.
 
-Refs are resolved with the Git smart HTTP protocol (the same request as `git ls-remote`), so any Git host works — GitHub, GitLab, Forgejo/Codeberg, Bitbucket or a self-hosted server — without a forge API. SSH sources are looked up over HTTPS on the same host. For private repositories, `--github-token`, `--gitlab-token` and `--forgejo-token` are sent to github.com, `--gitlab-host` and `--forgejo-host` respectively, and never to any other host. Already-pinned sources are checked for drift like actions.
+Refs are resolved with the Git smart HTTP protocol (the same request as `git ls-remote`), so any Git host works — GitHub, GitLab, Forgejo/Codeberg, Bitbucket or a self-hosted server — without a forge API. SSH sources are looked up over HTTPS on the same host, without the SSH port; the port of an `https://` source is kept. For private repositories, `--github-token`, `--gitlab-token` and `--forgejo-token` are sent to github.com, `--gitlab-host` and `--forgejo-host` respectively, and never to any other host. Already-pinned sources are checked for drift like actions.
 
 This is controlled by `--pin-refs`.
 
