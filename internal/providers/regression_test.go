@@ -2,6 +2,7 @@ package providers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -252,7 +253,7 @@ func TestUnresolvableBranchRefIsWarned(t *testing.T) {
 	if !strings.Contains(got, "other/action@"+testFakeSHA+" # develop") {
 		t.Errorf("resolvable branch must still be pinned, got:\n%s", got)
 	}
-	if len(warns) != 1 || !strings.Contains(warns[0], "some/action@main") || !strings.Contains(warns[0], "not pinned") {
+	if len(warns) != 1 || !strings.Contains(warns[0], "some/action@main") || !strings.Contains(warns[0], notPinned) {
 		t.Errorf("expected one 'not pinned' warning for some/action@main, got: %v", warns)
 	}
 }
@@ -428,11 +429,11 @@ func TestUntaggedImagesAreWarned(t *testing.T) {
 	_, warns, _ := df.Resolve("FROM node AS build\nFROM build AS test\nFROM scratch\nFROM ${BASE}\n", true, true)
 	var noTag []string
 	for _, w := range warns {
-		if strings.Contains(w, "no tag") {
+		if strings.Contains(w, adviceNoTag) {
 			noTag = append(noTag, w)
 		}
 	}
-	if len(noTag) != 1 || !strings.Contains(noTag[0], "FROM node: no tag") {
+	if len(noTag) != 1 || !strings.Contains(noTag[0], "FROM node: "+adviceNoTag) {
 		t.Errorf("Dockerfile warns = %v, want a no-tag warning for node only", warns)
 	}
 
@@ -444,7 +445,7 @@ func TestUntaggedImagesAreWarned(t *testing.T) {
 		"  web:\n    image: \"myweb\"\n    build:\n      context: .\n" +
 		"  env:\n    image: $REGISTRY/app\n"
 	_, warns, _ = compose.Resolve(in, true, true)
-	if len(warns) != 1 || !strings.Contains(warns[0], "docker image postgres: no tag") {
+	if len(warns) != 1 || !strings.Contains(warns[0], "docker image postgres: "+adviceNoTag) {
 		t.Errorf("compose warns = %v, want one for postgres only", warns)
 	}
 
@@ -455,7 +456,7 @@ func TestUntaggedImagesAreWarned(t *testing.T) {
 	in = "jobs:\n  a:\n    runs-on: ubuntu-latest\n    container:\n      image: node\n    steps:\n" +
 		"      - uses: some/action@" + testFakeSHA + " # v1\n        with:\n          image: myapp\n"
 	_, warns, _ = gh.Resolve(in, false, true)
-	if len(warns) != 1 || !strings.Contains(warns[0], "docker image node: no tag") {
+	if len(warns) != 1 || !strings.Contains(warns[0], "docker image node: "+adviceNoTag) {
 		t.Errorf("workflow warns = %v, want one for node only", warns)
 	}
 
@@ -497,3 +498,19 @@ func containsString(list []string, s string) bool {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The shared warnings keep their exact wording: users grep CI logs for it.
+func TestSharedWarningWording(t *testing.T) {
+	var warns []string
+	warnLatest(&warns, "docker image node:latest")
+	warnNoTag(&warns, "Dockerfile FROM node")
+	warns = append(warns, notPinnedMessage("GitLab component a/b@1.0", errors.New("HTTP 404")))
+	want := []string{
+		"docker image node:latest: avoid 'latest' — pin to an explicit tag",
+		"Dockerfile FROM node: no tag — pin to an explicit tag",
+		"GitLab component a/b@1.0: HTTP 404 — not pinned",
+	}
+	if strings.Join(warns, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got %q\nwant %q", warns, want)
+	}
+}

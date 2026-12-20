@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kirskov/Shapin/internal/options"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,7 +82,7 @@ func LoadConfigFile(path string) (*ConfigFile, error) {
 // request): if it could choose the forge hosts, it would decide where the
 // GITLAB_TOKEN, FORGEJO_TOKEN and GITEA_TOKEN of the CI are sent, and with
 // registry-auth it could make Shapin use the Docker credentials.
-var commandLineOnly = []string{"gitlab-host", "forgejo-host", "gitea-actions-url", "registry-auth"}
+var commandLineOnly = []string{options.GitLabHost, options.ForgejoHost, options.GiteaActionsURL, options.RegistryAuth}
 
 // rejectCommandLineOnly returns an error naming the first command-line-only
 // option set in a config file. It fails loudly rather than ignoring the key,
@@ -130,25 +131,25 @@ func (f *ConfigFile) ApplyTo(cfg *Config, set map[string]bool) {
 	if f == nil {
 		return
 	}
-	applyString(f.Path, &cfg.Path, set["path"])
-	applyBool(f.DryRun, &cfg.DryRun, set["dry-run"])
-	applyBool(f.Check, &cfg.Check, set["check"])
-	applyBool(f.Verbose, &cfg.Verbose, set["verbose"])
-	applyString(f.Update, &cfg.Update, set["update"])
-	applyBool(f.FailOnUpdate, &cfg.FailOnUpdate, set["fail-on-update"])
-	if f.UpdateCooldownDays != nil && !set["update-cooldown-days"] {
+	applyString(f.Path, &cfg.Path, set[options.Path])
+	applyBool(f.DryRun, &cfg.DryRun, set[options.DryRun])
+	applyBool(f.Check, &cfg.Check, set[options.Check])
+	applyBool(f.Verbose, &cfg.Verbose, set[options.Verbose])
+	applyString(f.Update, &cfg.Update, set[options.Update])
+	applyBool(f.FailOnUpdate, &cfg.FailOnUpdate, set[options.FailOnUpdate])
+	if f.UpdateCooldownDays != nil && !set[options.UpdateCooldownDays] {
 		cfg.UpdateCooldownDays = *f.UpdateCooldownDays
 	}
-	if len(f.UpdateIgnore) > 0 && !set["update-ignore"] {
+	if len(f.UpdateIgnore) > 0 && !set[options.UpdateIgnore] {
 		cfg.UpdateIgnore = f.UpdateIgnore
 	}
-	applyString(f.GitHubToken, &cfg.GitHubToken, set["github-token"])
-	applyString(f.GitLabToken, &cfg.GitLabToken, set["gitlab-token"])
-	applyString(f.ForgejoToken, &cfg.ForgejoToken, set["forgejo-token"])
-	applyString(f.GiteaToken, &cfg.GiteaToken, set["gitea-token"])
-	applyBool(f.PinActions, &cfg.PinActions, set["pin-refs"])
-	applyBool(f.PinImages, &cfg.PinImages, set["pin-images"])
-	if len(f.Exclude) > 0 && !set["exclude"] {
+	applyString(f.GitHubToken, &cfg.GitHubToken, set[options.GitHubToken])
+	applyString(f.GitLabToken, &cfg.GitLabToken, set[options.GitLabToken])
+	applyString(f.ForgejoToken, &cfg.ForgejoToken, set[options.ForgejoToken])
+	applyString(f.GiteaToken, &cfg.GiteaToken, set[options.GiteaToken])
+	applyBool(f.PinActions, &cfg.PinActions, set[options.PinRefs])
+	applyBool(f.PinImages, &cfg.PinImages, set[options.PinImages])
+	if len(f.Exclude) > 0 && !set[options.Exclude] {
 		cfg.Exclude = f.Exclude
 	}
 	if len(f.TagMappings) > 0 {

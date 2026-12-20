@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,9 +73,9 @@ func TestPinnedSummary(t *testing.T) {
 		verbose     bool
 		want        string
 	}{
-		{0, 3, false, "Nothing to pin — no refs found in 3 file(s)."},
-		{5, 2, false, "Everything already pinned — 5 ref(s) in 2 file(s). Run with --verbose to list them."},
-		{5, 2, true, "Everything already pinned — 5 ref(s) in 2 file(s)."},
+		{0, 3, false, fmt.Sprintf(msgNoRefsFmt, 3)},
+		{5, 2, false, fmt.Sprintf(msgAllPinnedFmt, 5, 2) + msgVerboseHint},
+		{5, 2, true, fmt.Sprintf(msgAllPinnedFmt, 5, 2)},
 	} {
 		if got := pinnedSummary(c.refs, c.files, c.verbose); got != c.want {
 			t.Errorf("pinnedSummary(%d, %d, %v) = %q, want %q", c.refs, c.files, c.verbose, got, c.want)
@@ -108,7 +109,7 @@ func TestRunVerbose(t *testing.T) {
 		return string(b)
 	}
 	quiet := run(false)
-	if strings.Contains(quiet, "Already pinned:") || !strings.Contains(quiet, "Everything already pinned — 1 ref(s) in 2 file(s). Run with --verbose to list them. Images were not checked (--pin-images=false).") {
+	if strings.Contains(quiet, "Already pinned:") || !strings.Contains(quiet, fmt.Sprintf(msgAllPinnedFmt, 1, 2)+msgVerboseHint+msgImagesNotChecked) {
 		t.Errorf("default output:\n%s", quiet)
 	}
 	verbose := run(true)

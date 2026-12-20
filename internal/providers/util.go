@@ -350,7 +350,7 @@ func (ap *actionPinner) pin(content string, warns *[]string) (string, error) {
 		})
 		if err != nil {
 			if isUnstableBranch(ref) {
-				*warns = append(*warns, fmt.Sprintf("%s: %s@%s: %v — not pinned", ap.name, repoPath, ref, err))
+				*warns = append(*warns, notPinnedMessage(fmt.Sprintf("%s: %s@%s", ap.name, repoPath, ref), err))
 				return "", false
 			}
 			resolveErr = fmt.Errorf("%s: %s@%s: %w", ap.name, repoPath, ref, err)

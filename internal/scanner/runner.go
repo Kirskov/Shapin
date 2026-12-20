@@ -95,7 +95,7 @@ func Run(cfg Config) error {
 		case FormatSARIF:
 			return renderSARIF(out, nil, cfg.Version)
 		}
-		fmt.Fprintln(out, "No workflow files found.")
+		fmt.Fprintln(out, msgNoFiles)
 		return nil
 	}
 
@@ -180,9 +180,9 @@ func Run(cfg Config) error {
 		}
 		switch {
 		case cfg.Check && anyChanged:
-			fmt.Fprintln(out, "\n(check) No files were modified.")
+			fmt.Fprintln(out, msgCheckNoChange)
 		case cfg.DryRun && anyChanged:
-			fmt.Fprintln(out, "\n(dry-run) No files were modified.")
+			fmt.Fprintln(out, msgDryRunNoChange)
 		case !anyChanged:
 			fmt.Fprintln(out, noChangeMessage(cfg.PinActions, cfg.PinImages, fileErrors, len(allWarnings),
 				pinnedSummary(pinnedCount, len(files), cfg.Verbose)))
@@ -288,21 +288,21 @@ func checkResult(changedFiles, warnings, fileErrors int, withUpdates bool) error
 	}
 	var reasons []string
 	if changedFiles > 0 && withUpdates {
-		reasons = append(reasons, fmt.Sprintf("%d file(s) with unpinned refs or available updates", changedFiles))
+		reasons = append(reasons, fmt.Sprintf(reasonUpdatesFmt, changedFiles))
 	} else if changedFiles > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d file(s) with unpinned refs", changedFiles))
+		reasons = append(reasons, fmt.Sprintf(reasonUnpinnedFmt, changedFiles))
 	}
 	if warnings > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d warning(s)", warnings))
+		reasons = append(reasons, fmt.Sprintf(reasonWarningsFmt, warnings))
 	}
 	if fileErrors > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d file(s) could not be processed", fileErrors))
+		reasons = append(reasons, fmt.Sprintf(reasonFileErrorsFmt, fileErrors))
 	}
 	msg := strings.Join(reasons, ", ")
 	if changedFiles > 0 && withUpdates {
-		msg += " — run with --update and --dry-run=false to apply them"
+		msg += hintApplyUpdates
 	} else if changedFiles > 0 {
-		msg += " — run with --dry-run=false to pin them"
+		msg += hintPin
 	}
 	return fmt.Errorf("%w: %s", ErrCheckFailed, msg)
 }
@@ -328,12 +328,12 @@ type fileWarning struct {
 func noChangeMessage(pinActions, pinImages bool, fileErrors, warnings int, summary string) string {
 	switch {
 	case fileErrors > 0:
-		return fmt.Sprintf("No changes — %d file(s) could not be processed (see the warn: lines above).", fileErrors)
+		return fmt.Sprintf(msgFileErrorsFmt, fileErrors)
 	case warnings > 0:
-		return fmt.Sprintf("No changes — %d warning(s) to review (see below).", warnings)
+		return fmt.Sprintf(msgWarningsFmt, warnings)
 	}
 	if !pinActions && !pinImages {
-		return "Nothing to do — both --pin-refs and --pin-images are disabled."
+		return msgBothDisabled
 	}
 	return summary + disabledNote(pinActions, pinImages)
 }
@@ -341,11 +341,11 @@ func noChangeMessage(pinActions, pinImages bool, fileErrors, warnings int, summa
 // pinnedSummary is the message for a run where every ref is already pinned.
 func pinnedSummary(pinnedRefs, scannedFiles int, verbose bool) string {
 	if pinnedRefs == 0 {
-		return fmt.Sprintf("Nothing to pin — no refs found in %d file(s).", scannedFiles)
+		return fmt.Sprintf(msgNoRefsFmt, scannedFiles)
 	}
-	msg := fmt.Sprintf("Everything already pinned — %d ref(s) in %d file(s).", pinnedRefs, scannedFiles)
+	msg := fmt.Sprintf(msgAllPinnedFmt, pinnedRefs, scannedFiles)
 	if !verbose {
-		msg += " Run with --verbose to list them."
+		msg += msgVerboseHint
 	}
 	return msg
 }
@@ -355,9 +355,9 @@ func pinnedSummary(pinnedRefs, scannedFiles int, verbose bool) string {
 func disabledNote(pinActions, pinImages bool) string {
 	switch {
 	case !pinImages:
-		return " Images were not checked (--pin-images=false)."
+		return msgImagesNotChecked
 	case !pinActions:
-		return " CI refs and Terraform modules were not checked (--pin-refs=false)."
+		return msgRefsNotChecked
 	default:
 		return ""
 	}

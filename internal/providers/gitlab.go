@@ -478,7 +478,7 @@ func (r *gitlabResolver) pinComponents(content string, warns *[]string) (string,
 			return r.fetchComponentSHA(resolved, ref)
 		})
 		if err != nil {
-			msg := fmt.Sprintf("GitLab component %s@%s: %v — not pinned", component, ref, err)
+			msg := notPinnedMessage(fmt.Sprintf("GitLab component %s@%s", component, ref), err)
 			if strings.Contains(err.Error(), "HTTP 404") {
 				msg += " (try --gitlab-token if this is a private component)"
 			}

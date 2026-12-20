@@ -125,8 +125,8 @@ func TestPatternResolverWarnings(t *testing.T) {
 	cases := []struct {
 		line, warn string
 	}{
-		{"A=node:latest", "avoid 'latest'"},
-		{"B=node", "no tag"},
+		{"A=node:latest", adviceLatest},
+		{"B=node", adviceNoTag},
 		{"C=node:missing", "HTTP 404"},
 		{"D=team/App:1.0", "is not an image reference"}, // uppercase path
 		{"E=node:20@" + staleDigest, "has drifted"},
@@ -135,7 +135,7 @@ func TestPatternResolverWarnings(t *testing.T) {
 		{"G=${BASE_IMAGE}", ""},                  // variable: skipped silently
 		{"H=node@" + customDigest, ""},           // digest without tag: already pinned
 		{"I=node:20@" + customDigest, ""},        // up to date
-		{"J=reg.local:5000/app", "no tag"},       // port is not a tag
+		{"J=reg.local:5000/app", adviceNoTag},    // port is not a tag
 		{"K=reg.local:5000/app:2.0", "@sha256:"}, // pinned (checked below)
 	}
 	for _, c := range cases {

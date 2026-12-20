@@ -3,6 +3,7 @@ package scanner
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,14 +38,14 @@ func TestAssertWithinRoot(t *testing.T) {
 // With one kind of pinning disabled, the summary of what was found is kept
 // and says what was not checked; "Nothing to do" is only for both disabled.
 func TestNoChangeMessageWithPinningDisabled(t *testing.T) {
-	const summary = "Everything already pinned — 3 ref(s) in 2 file(s)."
+	summary := fmt.Sprintf(msgAllPinnedFmt, 3, 2)
 	cases := []struct {
 		pinActions, pinImages bool
 		want                  string
 	}{
-		{false, false, "Nothing to do — both --pin-refs and --pin-images are disabled."},
-		{true, false, summary + " Images were not checked (--pin-images=false)."},
-		{false, true, summary + " CI refs and Terraform modules were not checked (--pin-refs=false)."},
+		{false, false, msgBothDisabled},
+		{true, false, summary + msgImagesNotChecked},
+		{false, true, summary + msgRefsNotChecked},
 		{true, true, summary},
 	}
 	for _, c := range cases {
@@ -488,13 +489,13 @@ func TestNoChangeMessage(t *testing.T) {
 		fileErrors, warnings int
 		want                 string
 	}{
-		{0, 0, "Everything already pinned"},
-		{2, 0, "2 file(s) could not be processed"},
-		{0, 3, "3 warning(s) to review"},
-		{1, 3, "1 file(s) could not be processed"},
+		{0, 0, fmt.Sprintf(msgAllPinnedFmt, 3, 2)},
+		{2, 0, fmt.Sprintf(msgFileErrorsFmt, 2)},
+		{0, 3, fmt.Sprintf(msgWarningsFmt, 3)},
+		{1, 3, fmt.Sprintf(msgFileErrorsFmt, 1)},
 	}
 	for _, c := range cases {
-		if msg := noChangeMessage(true, true, c.fileErrors, c.warnings, "Everything already pinned — 3 ref(s) in 2 file(s)."); !strings.Contains(msg, c.want) {
+		if msg := noChangeMessage(true, true, c.fileErrors, c.warnings, fmt.Sprintf(msgAllPinnedFmt, 3, 2)); !strings.Contains(msg, c.want) {
 			t.Errorf("noChangeMessage(%d, %d) = %q, want substring %q", c.fileErrors, c.warnings, msg, c.want)
 		}
 	}

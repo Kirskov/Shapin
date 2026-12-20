@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,7 +79,7 @@ func TestCheckResult(t *testing.T) {
 	if !errors.Is(err, ErrCheckFailed) {
 		t.Fatalf("expected ErrCheckFailed, got %v", err)
 	}
-	for _, want := range []string{"2 file(s) with unpinned refs", "1 warning(s)", "1 file(s) could not be processed"} {
+	for _, want := range []string{fmt.Sprintf(reasonUnpinnedFmt, 2), fmt.Sprintf(reasonWarningsFmt, 1), fmt.Sprintf(reasonFileErrorsFmt, 1)} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %q", want, err)
 		}

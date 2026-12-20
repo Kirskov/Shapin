@@ -180,10 +180,10 @@ func (r *patternResolver) pinRef(ref string, warns *[]string) string {
 	case tag == "" && isPinned:
 		return ref // name@digest: pinned, no tag to check drift against
 	case tag == "":
-		*warns = append(*warns, fmt.Sprintf("docker image %s: no tag — pin to an explicit tag", name))
+		warnNoTag(warns, "docker image "+name)
 		return ref
 	case tag == "latest":
-		*warns = append(*warns, fmt.Sprintf("docker image %s:%s: avoid 'latest' — pin to an explicit tag", name, tag))
+		warnLatest(warns, "docker image "+name+":"+tag)
 		return ref
 	}
 

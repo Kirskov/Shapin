@@ -238,7 +238,7 @@ func (d *dockerResolver) pinImageParts(match string, parts []string, warns *[]st
 		return match
 	}
 	if tag == "latest" {
-		*warns = append(*warns, fmt.Sprintf("docker image %s:%s: avoid 'latest' — pin to an explicit tag", strippedImage, tag))
+		warnLatest(warns, "docker image "+strippedImage+":"+tag)
 		return match
 	}
 	digest, err := d.cache.getOrSet(strippedImage+":"+tag, func() (string, error) {
@@ -681,7 +681,7 @@ func warnUntaggedImages(content string, warns *[]string) {
 			continue
 		}
 		name := content[loc[2]:loc[3]]
-		*warns = append(*warns, fmt.Sprintf("docker image %s: no tag — pin to an explicit tag", name))
+		warnNoTag(warns, "docker image "+name)
 	}
 }
 
