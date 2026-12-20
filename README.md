@@ -74,7 +74,7 @@ Fail a pull request that adds an unpinned ref, with the GitHub Action:
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-- uses: Kirskov/Shapin@2a6c5844c21539cfe2d6bf680199e060bbe6585a # v1.11.0
+- uses: Kirskov/Shapin@2d07d61c909cf015bb461f2601cf7f5da8bb1fa8 # v1.12.0
 ```
 
 or locally, before each commit, with [pre-commit](docs/ci.md#pre-commit). See [CI integration](docs/ci.md) for `--check`, SARIF annotations, and Docker-based setups.
