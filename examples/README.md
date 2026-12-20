@@ -48,7 +48,12 @@ go run ../cmd/shapin --check
 
 # CI gate that also fails on available updates
 go run ../cmd/shapin --check --update minor --fail-on-update
+
+# Self-hosted forges: the hosts are command line only
+go run ../cmd/shapin --gitlab-host https://gitlab.example.com --forgejo-host https://git.example.com
 ```
+
+`--gitlab-host`, `--forgejo-host` and `--gitea-actions-url` cannot be set in `.shapin.json`: they decide where tokens are sent, and a config file can come from the scanned repository. A config file that sets one is an error.
 
 Avoid `--dry-run=false` here, or restore the files afterwards with `git checkout -- .`.
 
