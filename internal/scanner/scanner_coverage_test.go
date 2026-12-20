@@ -34,20 +34,22 @@ func TestAssertWithinRoot(t *testing.T) {
 
 // ── nothingToDoMessage ────────────────────────────────────────────────────────
 
-func TestNothingToDoMessage(t *testing.T) {
+// With one kind of pinning disabled, the summary of what was found is kept
+// and says what was not checked; "Nothing to do" is only for both disabled.
+func TestNoChangeMessageWithPinningDisabled(t *testing.T) {
+	const summary = "Everything already pinned — 3 ref(s) in 2 file(s)."
 	cases := []struct {
 		pinActions, pinImages bool
 		want                  string
 	}{
-		{false, false, "both --pin-refs and --pin-images are disabled"},
-		{true, false, "--pin-images=false"},
-		{false, true, "--pin-refs=false"},
-		{true, true, ""}, // pinning enabled: the summary comes from pinnedSummary
+		{false, false, "Nothing to do — both --pin-refs and --pin-images are disabled."},
+		{true, false, summary + " Images were not checked (--pin-images=false)."},
+		{false, true, summary + " CI refs and Terraform modules were not checked (--pin-refs=false)."},
+		{true, true, summary},
 	}
 	for _, c := range cases {
-		msg := nothingToDoMessage(c.pinActions, c.pinImages)
-		if (c.want == "") != (msg == "") || !strings.Contains(msg, c.want) {
-			t.Errorf("nothingToDoMessage(%v,%v) = %q, want substring %q", c.pinActions, c.pinImages, msg, c.want)
+		if msg := noChangeMessage(c.pinActions, c.pinImages, 0, 0, summary); msg != c.want {
+			t.Errorf("noChangeMessage(%v, %v) = %q, want %q", c.pinActions, c.pinImages, msg, c.want)
 		}
 	}
 }

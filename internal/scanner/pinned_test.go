@@ -93,7 +93,7 @@ func TestRunVerbose(t *testing.T) {
 		return string(b)
 	}
 	quiet := run(false)
-	if strings.Contains(quiet, "Already pinned:") || !strings.Contains(quiet, "Nothing to do — image pinning is disabled") {
+	if strings.Contains(quiet, "Already pinned:") || !strings.Contains(quiet, "Everything already pinned — 1 ref(s) in 1 file(s). Run with --verbose to list them. Images were not checked (--pin-images=false).") {
 		t.Errorf("default output:\n%s", quiet)
 	}
 	verbose := run(true)

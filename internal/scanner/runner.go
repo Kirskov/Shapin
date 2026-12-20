@@ -332,10 +332,10 @@ func noChangeMessage(pinActions, pinImages bool, fileErrors, warnings int, summa
 	case warnings > 0:
 		return fmt.Sprintf("No changes — %d warning(s) to review (see below).", warnings)
 	}
-	if msg := nothingToDoMessage(pinActions, pinImages); msg != "" {
-		return msg
+	if !pinActions && !pinImages {
+		return "Nothing to do — both --pin-refs and --pin-images are disabled."
 	}
-	return summary
+	return summary + disabledNote(pinActions, pinImages)
 }
 
 // pinnedSummary is the message for a run where every ref is already pinned.
@@ -350,16 +350,16 @@ func pinnedSummary(pinnedRefs, scannedFiles int, verbose bool) string {
 	return msg
 }
 
-func nothingToDoMessage(pinActions, pinImages bool) string {
+// disabledNote tells what a run with one kind of pinning disabled did not
+// check, so that its summary is not read as covering everything.
+func disabledNote(pinActions, pinImages bool) string {
 	switch {
-	case !pinActions && !pinImages:
-		return "Nothing to do — both --pin-refs and --pin-images are disabled."
 	case !pinImages:
-		return "Nothing to do — image pinning is disabled (--pin-images=false)."
+		return " Images were not checked (--pin-images=false)."
 	case !pinActions:
-		return "Nothing to do — ref pinning is disabled (--pin-refs=false)."
+		return " CI refs and Terraform modules were not checked (--pin-refs=false)."
 	default:
-		return "" // pinning enabled: the caller reports what was found
+		return ""
 	}
 }
 
