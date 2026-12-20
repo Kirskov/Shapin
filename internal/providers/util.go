@@ -78,13 +78,18 @@ const (
 	patternImageName = `(?:[a-zA-Z0-9.\-]+:[0-9]+/)?[a-zA-Z0-9_.\-/]+`
 	// patternFromFlags matches FROM flags such as `--platform=$BUILDPLATFORM `.
 	patternFromFlags = `(?:--[a-zA-Z-]+=\S+[ \t]+)*`
-	// The `uses:` and `component:` patterns start at the beginning of a line
-	// and refuse a `#` before the key, so commented-out refs are left alone:
-	// a dead ref in a comment must not block pinning the rest of the file.
-	patternGHAction        = `(?m)^([^#\n]*?uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
-	patternGHPinned        = `(?m)^[^#\n]*?uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
-	patternGLComponent     = `(?m)^([^#\n]*?component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
-	patternGLPinned        = `(?m)^[^#\n]*?component:\s+((?:\$CI_SERVER_(?:FQDN|HOST)/)?[a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	// patternLinePrefix matches the start of a YAML line up to a key, outside
+	// any comment: a `#` is only allowed inside quotes (`name: "step #1"`) or
+	// right after a non-space character (`C#`), where it starts no comment.
+	// The `uses:` and `component:` patterns start with it, so commented-out
+	// refs are left alone: a dead ref in a comment must not block pinning the
+	// rest of the file.
+	patternLineBody        = `(?:[^#"'\n]|[^\s#"'\n]#|"[^"\n]*"|'[^'\n]*'|["'])*?`
+	patternLinePrefix      = `(?m)^` + patternLineBody
+	patternGHAction        = `(?m)^(` + patternLineBody + `uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
+	patternGHPinned        = patternLinePrefix + `uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	patternGLComponent     = `(?m)^(` + patternLineBody + `component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
+	patternGLPinned        = patternLinePrefix + `component:\s+((?:\$CI_SERVER_(?:FQDN|HOST)/)?[a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
 	patternGLInputTag      = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
 	patternGLMappedVersion = `(?m)^(\s*)([A-Z0-9_]+):\s+(['"]?)([A-Za-z0-9][A-Za-z0-9._\-]*)(['"]?)[^\S\n]*$`
 

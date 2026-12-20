@@ -291,3 +291,24 @@ func TestCommentedOutGitLabComponentIsIgnored(t *testing.T) {
 		t.Errorf("commented-out component must be ignored: err=%v warns=%v requests=%d\n%s", err, warns, requests, got)
 	}
 }
+
+// A `#` inside quotes or right after a non-space character starts no YAML
+// comment: the ref after it is still pinned. A real comment is still skipped.
+func TestHashOutsideCommentDoesNotHideRef(t *testing.T) {
+	for line, want := range map[string]bool{
+		`      - { name: "step #1", uses: actions/checkout@v4 }`: true,
+		`      - { name: 'step #1', uses: actions/checkout@v4 }`: true,
+		`      - { name: C#, uses: actions/checkout@v4 }`:        true,
+		`      - { name: it's, uses: actions/checkout@v4 }`:      true,
+		`      # - uses: actions/checkout@v4`:                    false,
+		`      - run: make # uses: actions/checkout@v4`:          false,
+		`      - name: "a" # uses: actions/checkout@v4`:          false,
+	} {
+		if got := githubActionRegex.MatchString(line); got != want {
+			t.Errorf("%s: matched=%v, want %v", line, got, want)
+		}
+	}
+	if !gitlabComponentRegex.MatchString(`  - { note: "#1", component: gitlab.com/a/b@1.0 }`) {
+		t.Error("component after a quoted # is not matched")
+	}
+}
