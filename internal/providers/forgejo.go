@@ -70,7 +70,7 @@ func (r *forgejoResolver) Resolve(content string, pinActions, pinImages bool) (s
 		return content, warns, nil
 	}
 	r.warnIfDrifted(content, &warns)
-	result, err := r.pinActions(content)
+	result, err := r.pinActions(content, &warns)
 	if err == nil && r.update != nil {
 		result = r.update.updatePinned(result, githubPinnedRegex, r.updateSource(), &warns)
 	}
@@ -88,8 +88,8 @@ func (r *forgejoResolver) warnIfDrifted(content string, warns *[]string) {
 	}).checkAll(content, warns)
 }
 
-func (r *forgejoResolver) pinActions(content string) (string, error) {
-	return (&actionPinner{name: strings.TrimSuffix(r.Name(), " Actions"), cache: r.cache, resolve: r.fetchSHA}).pin(content)
+func (r *forgejoResolver) pinActions(content string, warns *[]string) (string, error) {
+	return (&actionPinner{name: strings.TrimSuffix(r.Name(), " Actions"), cache: r.cache, resolve: r.fetchSHA}).pin(content, warns)
 }
 
 // fetchSHA tries the configured host first, then falls back to data.forgejo.org

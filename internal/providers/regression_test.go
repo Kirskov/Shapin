@@ -167,7 +167,7 @@ func TestActionPinnerSkipsTagOnlyActions(t *testing.T) {
 	}}
 	content := "    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0\n" +
 		"    uses: SLSA-Framework/slsa-github-generator/.github/workflows/builder_go_slsa3.yml@v2.1.0\n"
-	got, err := ap.pin(content)
+	got, err := ap.pin(content, new([]string))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,5 +203,142 @@ func TestRemoteSHAsAreValidated(t *testing.T) {
 	}
 	if strings.Contains(got, "curl evil") {
 		t.Fatalf("injected content in output:\n%s", got)
+	}
+}
+
+// A commented-out step must neither be resolved nor block the file: its ref
+// may be long gone, and the live steps still have to be pinned.
+func TestCommentedOutActionIsIgnored(t *testing.T) {
+	srv := newFakeGitHubServer(map[string]string{"v4": testFakeSHA})
+	defer srv.Close()
+	r := NewGitHubResolverWithClient("", &http.Client{Transport: rewriteHostTransport{base: srv.URL}})
+
+	gone := "  # - uses: gone/action@v9\n"
+	// Pinned in a comment to a SHA the tag no longer points to: no drift warning.
+	stale := "  # - uses: actions/setup-go@1111111111111111111111111111111111111111 # v4\n"
+	content := "steps:\n  - uses: actions/checkout@v4\n" + gone + stale
+
+	got, warns, err := r.Resolve(content, true, false)
+	if err != nil {
+		t.Fatalf("a commented-out ref must not fail the file: %v", err)
+	}
+	if !strings.Contains(got, "actions/checkout@"+testFakeSHA+" # v4") {
+		t.Errorf("live step not pinned:\n%s", got)
+	}
+	if !strings.Contains(got, gone) || !strings.Contains(got, stale) {
+		t.Errorf("comments must be left untouched:\n%s", got)
+	}
+	if len(warns) != 0 {
+		t.Errorf("comments must not be checked for drift, got: %v", warns)
+	}
+}
+
+// A branch ref that cannot be resolved stays unpinned: it must be reported,
+// or --check would pass a file that is not pinned.
+func TestUnresolvableBranchRefIsWarned(t *testing.T) {
+	// The fake server knows the "develop" branch, not "main".
+	srv := newFakeGitHubServer(map[string]string{"develop": testFakeSHA})
+	defer srv.Close()
+	r := NewGitHubResolverWithClient("", &http.Client{Transport: rewriteHostTransport{base: srv.URL}})
+
+	content := "steps:\n  - uses: some/action@main\n  - uses: other/action@develop\n"
+	got, warns, err := r.Resolve(content, true, false)
+	if err != nil {
+		t.Fatalf("an unresolvable branch is not fatal: %v", err)
+	}
+	if !strings.Contains(got, "  - uses: some/action@main\n") {
+		t.Errorf("unresolvable ref must be left as is, got:\n%s", got)
+	}
+	if !strings.Contains(got, "other/action@"+testFakeSHA+" # develop") {
+		t.Errorf("resolvable branch must still be pinned, got:\n%s", got)
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "some/action@main") || !strings.Contains(warns[0], "not pinned") {
+		t.Errorf("expected one 'not pinned' warning for some/action@main, got: %v", warns)
+	}
+}
+
+// Same for a GitLab component: it used to be reported on stderr only, so
+// --check passed with the component unpinned.
+func TestUnresolvableGitLabComponentIsWarned(t *testing.T) {
+	srv := newFakeGitLabServer("", "")
+	defer srv.Close()
+	r := NewGitLabResolver("", "", nil)
+	r.client = &http.Client{Transport: rewriteHostTransport{base: srv.URL}}
+
+	content := "include:\n  - component: gitlab.com/group/proj/build@1.2.0\n"
+	got, warns, err := r.Resolve(content, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != content {
+		t.Errorf("content must be unchanged, got:\n%s", got)
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "build@1.2.0") || !strings.Contains(warns[0], "--gitlab-token") {
+		t.Errorf("expected one warning naming the component and --gitlab-token, got: %v", warns)
+	}
+
+	// Resolvable: pinned, and no warning.
+	ok := newFakeGitLabServer(testFakeSHA, "")
+	defer ok.Close()
+	r = NewGitLabResolver("", "", nil)
+	r.client = &http.Client{Transport: rewriteHostTransport{base: ok.URL}}
+	got, warns, err = r.Resolve(content, true, false)
+	if err != nil || len(warns) != 0 || !strings.Contains(got, "build@"+testFakeSHA+" # 1.2.0") {
+		t.Errorf("resolvable component: err=%v warns=%v\n%s", err, warns, got)
+	}
+}
+
+// A commented-out component is not resolved: no request, no warning.
+func TestCommentedOutGitLabComponentIsIgnored(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		paths = append(paths, req.URL.Path)
+		if strings.Contains(req.URL.Path, "/repository/tags/") && strings.Contains(req.URL.Path, "live") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"commit": map[string]string{"id": testFakeSHA}})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	r := NewGitLabResolver("", "", nil)
+	r.client = &http.Client{Transport: rewriteHostTransport{base: srv.URL}}
+
+	commented := "  # - component: gitlab.com/group/old/build@0.1.0\n"
+	content := "include:\n" + commented + "  - component: gitlab.com/group/live/build@1.0.0\n"
+	got, warns, err := r.Resolve(content, true, false)
+	if err != nil || len(warns) != 0 {
+		t.Fatalf("err=%v warns=%v", err, warns)
+	}
+	if !strings.Contains(got, commented) {
+		t.Errorf("commented-out component must be left as is:\n%s", got)
+	}
+	if !strings.Contains(got, "live/build@"+testFakeSHA+" # 1.0.0") {
+		t.Errorf("live component must be pinned:\n%s", got)
+	}
+	for _, p := range paths {
+		if strings.Contains(p, "old") {
+			t.Errorf("commented-out component was looked up: %s", p)
+		}
+	}
+}
+
+// A `#` inside quotes or right after a non-space character starts no YAML
+// comment: the ref after it is still pinned. A real comment is still skipped.
+func TestHashOutsideCommentDoesNotHideRef(t *testing.T) {
+	for line, want := range map[string]bool{
+		`      - { name: "step #1", uses: actions/checkout@v4 }`: true,
+		`      - { name: 'step #1', uses: actions/checkout@v4 }`: true,
+		`      - { name: C#, uses: actions/checkout@v4 }`:        true,
+		`      - { name: it's, uses: actions/checkout@v4 }`:      true,
+		`      # - uses: actions/checkout@v4`:                    false,
+		`      - run: make # uses: actions/checkout@v4`:          false,
+		`      - name: "a" # uses: actions/checkout@v4`:          false,
+	} {
+		if got := githubActionRegex.MatchString(line); got != want {
+			t.Errorf("%s: matched=%v, want %v", line, got, want)
+		}
+	}
+	if !gitlabComponentRegex.MatchString(`  - { note: "#1", component: gitlab.com/a/b@1.0 }`) {
+		t.Error("component after a quoted # is not matched")
 	}
 }

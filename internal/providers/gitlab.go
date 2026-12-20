@@ -8,7 +8,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 )
@@ -456,8 +455,10 @@ func (r *gitlabResolver) resolveHostVar(component string) string {
 	return component
 }
 
-// pinComponents pins `component: path@ref` refs to their commit SHAs.
-func (r *gitlabResolver) pinComponents(content string) (string, error) {
+// pinComponents pins `component: path@ref` refs to their commit SHAs. A
+// component that cannot be resolved stays unpinned and is reported in warns,
+// so that --check fails on it.
+func (r *gitlabResolver) pinComponents(content string, warns *[]string) (string, error) {
 	var resolveErr error
 	result := replaceMatches(gitlabComponentRegex, content, func(parts []string) (string, bool) {
 		if resolveErr != nil {
@@ -477,11 +478,11 @@ func (r *gitlabResolver) pinComponents(content string) (string, error) {
 			return r.fetchComponentSHA(resolved, ref)
 		})
 		if err != nil {
-			msg := fmt.Sprintf("  warn: GitLab component %s@%s: %v", component, ref, err)
+			msg := fmt.Sprintf("GitLab component %s@%s: %v — not pinned", component, ref, err)
 			if strings.Contains(err.Error(), "HTTP 404") {
-				msg += " — try --gitlab-token if this is a private component"
+				msg += " (try --gitlab-token if this is a private component)"
 			}
-			fmt.Fprintln(os.Stderr, msg)
+			*warns = append(*warns, msg)
 			return "", false
 		}
 		if isUnstableBranch(ref) {
@@ -614,7 +615,7 @@ func (r *gitlabResolver) Resolve(content string, pinActions, pinImages bool) (st
 	if pinActions {
 		r.warnIfDrifted(result, &warns)
 		var err error
-		result, err = r.pinComponents(result)
+		result, err = r.pinComponents(result, &warns)
 		if err != nil {
 			return result, warns, err
 		}

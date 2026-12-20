@@ -2,6 +2,8 @@
 include:
   - component: gitlab.com/components/sast/sast@2.0.0
   - component: $CI_SERVER_FQDN/components/secret-detection/secret-detection@8f99a30c8dc8317f1c553380922685debb55ed41 # 1.1.0
+  - component: gitlab.com/kirskov/no-such-component/build@1.0.0   # cannot be resolved: warning, --check fails
+  # - component: gitlab.com/kirskov/removed/build@1.0.0           # commented out: ignored
 
 variables:
   # Bare version of a known image: renamed TF_DIGEST, pinned to hashicorp/terraform

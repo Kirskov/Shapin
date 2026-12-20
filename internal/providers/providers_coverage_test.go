@@ -244,7 +244,7 @@ func TestGitLabPinComponentAlreadyPinned(t *testing.T) {
 	r := NewGitLabResolver(testGitLabCom, "", nil)
 
 	content := "  - component: gitlab.com/group/project/name@abc1234def5678901234567890abcdef12345678 # v1.0.0\n"
-	result, err := r.pinComponents(content)
+	result, err := r.pinComponents(content, new([]string))
 	if err != nil {
 		t.Fatalf(testPinComponentsFmt, err)
 	}
@@ -257,7 +257,7 @@ func TestGitLabPinComponentSkipsVariablePrefix(t *testing.T) {
 	r := NewGitLabResolver(testGitLabCom, "", nil)
 
 	content := "  - component: $SPLIT_GLOBAL_COMPONENT_ROOT/group/project/name@v1.0.0\n"
-	result, err := r.pinComponents(content)
+	result, err := r.pinComponents(content, new([]string))
 	if err != nil {
 		t.Fatalf(testPinComponentsFmt, err)
 	}
@@ -533,7 +533,7 @@ func TestDockerfileWarnIfDriftedNoDrift(t *testing.T) {
 func TestGitLabPinComponentsAlreadyPinned(t *testing.T) {
 	r := NewGitLabResolver(testGitLabCom, "", nil)
 	content := "  - component: gitlab.com/group/project/comp@abc1234567890123456789012345678901234567890\n"
-	result, err := r.pinComponents(content)
+	result, err := r.pinComponents(content, new([]string))
 	if err != nil {
 		t.Fatalf(testPinComponentsFmt, err)
 	}
@@ -557,7 +557,7 @@ func TestGitLabPinComponentsWithFakeServer(t *testing.T) {
 	r := NewGitLabResolver(srv.URL, "", nil)
 	r.client = &http.Client{Transport: rewriteHostTransport{base: srv.URL}}
 	content := "  - component: gitlab.com/group/project/comp@v1.0.0\n"
-	result, err := r.pinComponents(content)
+	result, err := r.pinComponents(content, new([]string))
 	if err != nil {
 		t.Fatalf(testPinComponentsFmt, err)
 	}
