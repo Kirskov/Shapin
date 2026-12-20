@@ -1,2 +1,11 @@
 # Shapin example — second Dockerfile (see app.df for the .df name).
 FROM debian:bookworm-slim
+
+# Instructions are case-insensitive: pinned like FROM
+from busybox:1.36.1 as tools
+
+# No tag (follows latest): warning
+FROM alpine
+
+# An earlier stage, not an image: left as is
+FROM tools
