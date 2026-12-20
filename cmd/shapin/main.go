@@ -150,6 +150,10 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	}
 	cfgFile.ApplyTo(&cfg, explicitly)
 
+	if err := checkConfigHostTokens(cfg, cfgFile, explicitly, getenv); err != nil {
+		return cfg, false, err
+	}
+
 	// Tokens fall back to the environment only after flags and the config file
 	// have been applied. They are deliberately not used as flag defaults: the
 	// usage text prints defaults, which would leak secrets to stderr/CI logs.
@@ -190,6 +194,48 @@ func splitPatterns(list string) []string {
 		}
 	}
 	return patterns
+}
+
+// checkConfigHostTokens refuses to send a token from the environment to a host
+// chosen by the config file. A .shapin.json can be committed in the scanned
+// repository (for example in a merge request): if it could set gitlab-host
+// while GITLAB_TOKEN comes from the CI environment, the token would go to any
+// server its author picks. The host must then come from the command line, or
+// the token from the command line or the same config file.
+func checkConfigHostTokens(cfg scanner.Config, file *scanner.ConfigFile, explicitly map[string]bool, getenv func(string) string) error {
+	if file == nil {
+		return nil
+	}
+	for _, c := range []struct {
+		hostFlag, tokenFlag, env string
+		fileHost                 *string
+		token                    string
+		defaults                 []string
+	}{
+		{"gitlab-host", "gitlab-token", "GITLAB_TOKEN", file.GitLabHost, cfg.GitLabToken, []string{"https://gitlab.com"}},
+		{"forgejo-host", "forgejo-token", "FORGEJO_TOKEN", file.ForgejoHost, cfg.ForgejoToken, []string{"", providers.DefaultForgejoHost}},
+		{"gitea-actions-url", "gitea-token", "GITEA_TOKEN", file.GiteaActionsURL, cfg.GiteaToken, []string{"", providers.DefaultGiteaActionsURL}},
+	} {
+		if c.fileHost == nil || explicitly[c.hostFlag] || c.token != "" || getenv(c.env) == "" || isDefaultHost(*c.fileHost, c.defaults) {
+			continue
+		}
+		return fmt.Errorf("the config file sets %s to %q, which would receive $%s: "+
+			"a config file committed in the scanned repository must not redirect a token. "+
+			"Pass --%s (or --%s) on the command line to confirm",
+			c.hostFlag, *c.fileHost, c.env, c.hostFlag, c.tokenFlag)
+	}
+	return nil
+}
+
+// isDefaultHost reports whether host is one of the built-in default hosts.
+func isDefaultHost(host string, defaults []string) bool {
+	host = strings.TrimRight(host, "/")
+	for _, d := range defaults {
+		if strings.EqualFold(host, d) {
+			return true
+		}
+	}
+	return false
 }
 
 func envFallback(dst *string, name string, getenv func(string) string) {

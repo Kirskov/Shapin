@@ -157,3 +157,5 @@ The default config file is optional, but a file passed explicitly with `--config
   ]
 }
 ```
+
+A config file can be committed in the scanned repository, so it cannot redirect a token taken from the environment: when it sets `gitlab-host`, `forgejo-host` or `gitea-actions-url` to a non-default host and the matching `GITLAB_TOKEN`, `FORGEJO_TOKEN` or `GITEA_TOKEN` is set, Shapin stops with an error. Pass the host (or the token) on the command line to confirm it — see [Tokens](tokens.md).
