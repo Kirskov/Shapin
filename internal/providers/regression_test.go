@@ -236,17 +236,21 @@ func TestCommentedOutActionIsIgnored(t *testing.T) {
 // A branch ref that cannot be resolved stays unpinned: it must be reported,
 // or --check would pass a file that is not pinned.
 func TestUnresolvableBranchRefIsWarned(t *testing.T) {
-	srv := newFakeGitHubServer(map[string]string{})
+	// The fake server knows the "develop" branch, not "main".
+	srv := newFakeGitHubServer(map[string]string{"develop": testFakeSHA})
 	defer srv.Close()
 	r := NewGitHubResolverWithClient("", &http.Client{Transport: rewriteHostTransport{base: srv.URL}})
 
-	content := "steps:\n  - uses: some/action@main\n"
+	content := "steps:\n  - uses: some/action@main\n  - uses: other/action@develop\n"
 	got, warns, err := r.Resolve(content, true, false)
 	if err != nil {
 		t.Fatalf("an unresolvable branch is not fatal: %v", err)
 	}
-	if got != content {
-		t.Errorf("content must be unchanged, got:\n%s", got)
+	if !strings.Contains(got, "  - uses: some/action@main\n") {
+		t.Errorf("unresolvable ref must be left as is, got:\n%s", got)
+	}
+	if !strings.Contains(got, "other/action@"+testFakeSHA+" # develop") {
+		t.Errorf("resolvable branch must still be pinned, got:\n%s", got)
 	}
 	if len(warns) != 1 || !strings.Contains(warns[0], "some/action@main") || !strings.Contains(warns[0], "not pinned") {
 		t.Errorf("expected one 'not pinned' warning for some/action@main, got: %v", warns)
@@ -272,23 +276,49 @@ func TestUnresolvableGitLabComponentIsWarned(t *testing.T) {
 	if len(warns) != 1 || !strings.Contains(warns[0], "build@1.2.0") || !strings.Contains(warns[0], "--gitlab-token") {
 		t.Errorf("expected one warning naming the component and --gitlab-token, got: %v", warns)
 	}
+
+	// Resolvable: pinned, and no warning.
+	ok := newFakeGitLabServer(testFakeSHA, "")
+	defer ok.Close()
+	r = NewGitLabResolver("", "", nil)
+	r.client = &http.Client{Transport: rewriteHostTransport{base: ok.URL}}
+	got, warns, err = r.Resolve(content, true, false)
+	if err != nil || len(warns) != 0 || !strings.Contains(got, "build@"+testFakeSHA+" # 1.2.0") {
+		t.Errorf("resolvable component: err=%v warns=%v\n%s", err, warns, got)
+	}
 }
 
 // A commented-out component is not resolved: no request, no warning.
 func TestCommentedOutGitLabComponentIsIgnored(t *testing.T) {
-	requests := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests++
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		paths = append(paths, req.URL.Path)
+		if strings.Contains(req.URL.Path, "/repository/tags/") && strings.Contains(req.URL.Path, "live") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"commit": map[string]string{"id": testFakeSHA}})
+			return
+		}
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
 	r := NewGitLabResolver("", "", nil)
 	r.client = &http.Client{Transport: rewriteHostTransport{base: srv.URL}}
 
-	content := "include:\n  # - component: gitlab.com/group/proj/old@0.1.0\n"
+	commented := "  # - component: gitlab.com/group/old/build@0.1.0\n"
+	content := "include:\n" + commented + "  - component: gitlab.com/group/live/build@1.0.0\n"
 	got, warns, err := r.Resolve(content, true, false)
-	if err != nil || got != content || len(warns) != 0 || requests != 0 {
-		t.Errorf("commented-out component must be ignored: err=%v warns=%v requests=%d\n%s", err, warns, requests, got)
+	if err != nil || len(warns) != 0 {
+		t.Fatalf("err=%v warns=%v", err, warns)
+	}
+	if !strings.Contains(got, commented) {
+		t.Errorf("commented-out component must be left as is:\n%s", got)
+	}
+	if !strings.Contains(got, "live/build@"+testFakeSHA+" # 1.0.0") {
+		t.Errorf("live component must be pinned:\n%s", got)
+	}
+	for _, p := range paths {
+		if strings.Contains(p, "old") {
+			t.Errorf("commented-out component was looked up: %s", p)
+		}
 	}
 }
 
