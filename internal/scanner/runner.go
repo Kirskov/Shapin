@@ -480,7 +480,7 @@ func processFile(path, root string, providers []contract.Provider, opts processO
 	}
 	original := string(raw)
 	if opts.pinned != nil {
-		*opts.pinned = findPinned(original)
+		*opts.pinned = onlyChecked(findPinned(original), opts.pinActions, opts.pinImages)
 	}
 
 	updated, warns, err := matched.Resolve(original, opts.pinActions, opts.pinImages)
