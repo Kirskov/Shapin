@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Kirskov/Shapin/internal/options"
 	"io"
 	"os"
 	"strings"
@@ -72,29 +73,29 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printUsage(fs, stderr) }
 
-	configPath := fs.String("config", "", "path to config file (default: .shapin.json, .config/shapin.json or .config/.shapin.json)")
-	path := fs.String("path", ".", "path to the project to scan")
-	dryRun := fs.Bool("dry-run", true, "show changes without writing files")
-	check := fs.Bool("check", false, "CI mode: never write files, exit 1 if any ref is unpinned, has drifted or cannot be verified")
-	githubToken := fs.String("github-token", "", "GitHub API token (default: $GITHUB_TOKEN)")
-	gitlabToken := fs.String("gitlab-token", "", "GitLab API token (default: $GITLAB_TOKEN)")
-	gitlabHost := fs.String("gitlab-host", "https://gitlab.com", "GitLab host URL")
-	forgejoHost := fs.String("forgejo-host", "", "Forgejo instance URL (default: "+providers.DefaultForgejoHost+")")
-	forgejoToken := fs.String("forgejo-token", "", "Forgejo API token (default: $FORGEJO_TOKEN)")
-	giteaActionsURL := fs.String("gitea-actions-url", "", "where Gitea downloads short action refs: its DEFAULT_ACTIONS_URL, or the instance URL if set to 'self' (default: "+providers.DefaultGiteaActionsURL+")")
-	giteaToken := fs.String("gitea-token", "", "Gitea API token, sent only to --gitea-actions-url (default: $GITEA_TOKEN)")
-	pinActions := fs.Bool("pin-refs", true, "pin CI component/action and Terraform module refs to SHAs")
-	pinImages := fs.Bool("pin-images", true, "pin Docker image: tags to digests")
-	update := fs.String("update", providers.UpdateNone, "update pinned refs and images to newer tags, up to this level: none, patch, minor, major")
-	updateCooldown := fs.Int("update-cooldown-days", 0, "with --update: only move to tags at least this many days old (not supported for Terraform modules and images)")
-	failOnUpdate := fs.Bool("fail-on-update", false, "with --check and --update: also fail when a pinned ref or image has an allowed update")
-	updateIgnore := fs.String("update-ignore", "", "with --update: comma-separated dependencies never updated (e.g. 'actions/checkout,my-org/*')")
-	verbose := fs.Bool("verbose", false, "text output: also list the refs that are already pinned")
-	registryAuth := fs.Bool("registry-auth", false, "use the Docker CLI credentials ($DOCKER_CONFIG or ~/.docker/config.json) for private registries; each credential is sent only to its own registry")
-	exclude := fs.String("exclude", "", "comma-separated glob patterns to exclude (e.g. '.github/workflows/skip.yml')")
-	output := fs.String("output", "", "write output to file instead of stdout")
-	format := fs.String("format", "text", "output format: text, json, sarif")
-	version := fs.Bool("version", false, "print version and exit")
+	configPath := fs.String(options.Config, "", "path to config file (default: .shapin.json, .config/shapin.json or .config/.shapin.json)")
+	path := fs.String(options.Path, ".", "path to the project to scan")
+	dryRun := fs.Bool(options.DryRun, true, "show changes without writing files")
+	check := fs.Bool(options.Check, false, "CI mode: never write files, exit 1 if any ref is unpinned, has drifted or cannot be verified")
+	githubToken := fs.String(options.GitHubToken, "", "GitHub API token (default: $GITHUB_TOKEN)")
+	gitlabToken := fs.String(options.GitLabToken, "", "GitLab API token (default: $GITLAB_TOKEN)")
+	gitlabHost := fs.String(options.GitLabHost, "https://gitlab.com", "GitLab host URL")
+	forgejoHost := fs.String(options.ForgejoHost, "", "Forgejo instance URL (default: "+providers.DefaultForgejoHost+")")
+	forgejoToken := fs.String(options.ForgejoToken, "", "Forgejo API token (default: $FORGEJO_TOKEN)")
+	giteaActionsURL := fs.String(options.GiteaActionsURL, "", "where Gitea downloads short action refs: its DEFAULT_ACTIONS_URL, or the instance URL if set to 'self' (default: "+providers.DefaultGiteaActionsURL+")")
+	giteaToken := fs.String(options.GiteaToken, "", "Gitea API token, sent only to --gitea-actions-url (default: $GITEA_TOKEN)")
+	pinActions := fs.Bool(options.PinRefs, true, "pin CI component/action and Terraform module refs to SHAs")
+	pinImages := fs.Bool(options.PinImages, true, "pin Docker image: tags to digests")
+	update := fs.String(options.Update, providers.UpdateNone, "update pinned refs and images to newer tags, up to this level: none, patch, minor, major")
+	updateCooldown := fs.Int(options.UpdateCooldownDays, 0, "with --update: only move to tags at least this many days old (not supported for Terraform modules and images)")
+	failOnUpdate := fs.Bool(options.FailOnUpdate, false, "with --check and --update: also fail when a pinned ref or image has an allowed update")
+	updateIgnore := fs.String(options.UpdateIgnore, "", "with --update: comma-separated dependencies never updated (e.g. 'actions/checkout,my-org/*')")
+	verbose := fs.Bool(options.Verbose, false, "text output: also list the refs that are already pinned")
+	registryAuth := fs.Bool(options.RegistryAuth, false, "use the Docker CLI credentials ($DOCKER_CONFIG or ~/.docker/config.json) for private registries; each credential is sent only to its own registry")
+	exclude := fs.String(options.Exclude, "", "comma-separated glob patterns to exclude (e.g. '.github/workflows/skip.yml')")
+	output := fs.String(options.Output, "", "write output to file instead of stdout")
+	format := fs.String(options.Format, "text", "output format: text, json, sarif")
+	version := fs.Bool(options.Version, false, "print version and exit")
 	fs.BoolVar(version, "v", false, "print version and exit")
 
 	if err := fs.Parse(args); err != nil {

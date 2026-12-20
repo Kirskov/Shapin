@@ -71,7 +71,7 @@ func (r *dockerfileResolver) pinFrom(content string, warns *[]string) string {
 			return match
 		}
 		if tag == "latest" {
-			*warns = append(*warns, fmt.Sprintf("Dockerfile FROM %s:%s: avoid 'latest' — pin to an explicit tag", image, tag))
+			warnLatest(warns, "Dockerfile FROM "+image+":"+tag)
 			return match
 		}
 		digest, err := r.docker.cache.getOrSet(image+":"+tag, func() (string, error) {
@@ -214,7 +214,7 @@ func (r *dockerfileResolver) pinArgValue(name, image, value string, warns *[]str
 		image, tag = ref[:i], ref[i+1:]
 	}
 	if tag == "latest" {
-		*warns = append(*warns, fmt.Sprintf("Dockerfile ARG %s=%s: avoid 'latest' — pin to an explicit tag", name, value))
+		warnLatest(warns, "Dockerfile ARG "+name+"="+value)
 		return "", false
 	}
 	digest, err := r.docker.cachedDigest(image, tag)
@@ -247,7 +247,7 @@ func warnUntaggedFrom(content string, warns *[]string) {
 		}
 		operand := m[1]
 		if untaggedFromOperandRegex.MatchString(operand) && !stages[strings.ToLower(operand)] {
-			*warns = append(*warns, fmt.Sprintf("Dockerfile FROM %s: no tag — pin to an explicit tag", operand))
+			warnNoTag(warns, "Dockerfile FROM "+operand)
 		}
 		if rest := strings.Fields(line[len(m[0]):]); len(rest) >= 2 && strings.EqualFold(rest[0], "AS") {
 			stages[strings.ToLower(rest[1])] = true
