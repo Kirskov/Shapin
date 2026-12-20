@@ -79,8 +79,9 @@ func LoadConfigFile(path string) (*ConfigFile, error) {
 // commandLineOnly lists the options a config file may not set. A config file
 // can be committed in the scanned repository (for example in a merge
 // request): if it could choose the forge hosts, it would decide where the
-// GITLAB_TOKEN, FORGEJO_TOKEN and GITEA_TOKEN of the CI are sent.
-var commandLineOnly = []string{"gitlab-host", "forgejo-host", "gitea-actions-url"}
+// GITLAB_TOKEN, FORGEJO_TOKEN and GITEA_TOKEN of the CI are sent, and with
+// registry-auth it could make Shapin use the Docker credentials.
+var commandLineOnly = []string{"gitlab-host", "forgejo-host", "gitea-actions-url", "registry-auth"}
 
 // rejectCommandLineOnly returns an error naming the first command-line-only
 // option set in a config file. It fails loudly rather than ignoring the key,
@@ -94,7 +95,7 @@ func rejectCommandLineOnly(data []byte) error {
 	for _, k := range commandLineOnly {
 		if _, ok := keys[k]; ok {
 			return fmt.Errorf("%q is accepted on the command line only (--%s), so that a config file committed "+
-				"in the scanned repository cannot choose where tokens are sent", k, k)
+				"in the scanned repository cannot choose where tokens and credentials are sent", k, k)
 		}
 	}
 	return nil

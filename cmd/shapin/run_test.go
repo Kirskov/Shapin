@@ -191,11 +191,11 @@ func TestRegistryAuthIsCommandLineOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	cfg, _, err := parseConfig(nil, &stderr, env(nil))
-	if err != nil || cfg.RegistryAuth {
-		t.Fatalf("config file enabled registry auth: err=%v cfg=%+v", err, cfg)
+	if _, _, err := parseConfig(nil, &stderr, env(nil)); err == nil || !strings.Contains(err.Error(), "command line only") {
+		t.Fatalf("registry-auth in the config file: err=%v, want a command-line-only error", err)
 	}
-	cfg, _, err = parseConfig([]string{"--registry-auth"}, &stderr, env(nil))
+	t.Chdir(t.TempDir())
+	cfg, _, err := parseConfig([]string{"--registry-auth"}, &stderr, env(nil))
 	if err != nil || !cfg.RegistryAuth {
 		t.Fatalf("--registry-auth not applied: err=%v cfg=%+v", err, cfg)
 	}

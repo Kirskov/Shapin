@@ -157,4 +157,4 @@ The default config file is optional, but a file passed explicitly with `--config
 }
 ```
 
-`--gitlab-host`, `--forgejo-host`, `--gitea-actions-url` and `--registry-auth` are accepted on the command line only. A config file can be committed in the scanned repository (for example in a merge request): it must not choose where tokens and credentials are sent. A config file that sets one of the three hosts is an error, so that a host does not silently fall back to its default.
+`--gitlab-host`, `--forgejo-host`, `--gitea-actions-url` and `--registry-auth` are accepted on the command line only. A config file can be committed in the scanned repository (for example in a merge request): it must not choose where tokens and credentials are sent. A config file that sets one of them is an error, so that the option is not silently ignored.
