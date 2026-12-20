@@ -119,6 +119,17 @@ refactor: extract helper function
 test: add cases for prefix stem matching
 ```
 
+A change that breaks existing usage — a setup that passed before now fails, an option is removed or renamed, or a config key is now rejected — adds `!` after the type (or the scope), and a `BREAKING CHANGE:` footer that says what breaks and how to adapt:
+
+```
+fix!: reject registry-auth in the config file
+
+BREAKING CHANGE: registry-auth in .shapin.json is now an error.
+Pass --registry-auth on the command line.
+```
+
+The release notes list these commits under **Breaking Changes**. They only keep the subject line, so the `!` is what marks the change.
+
 ## Adding a provider
 
 1. Create `internal/providers/myprovider.go` implementing the `contract.Provider` interface
