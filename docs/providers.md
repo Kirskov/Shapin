@@ -213,9 +213,9 @@ Using `latest` as a tag is not pinnable to a meaningful digest — a warning is 
 warn: docker image postgres:latest: avoid 'latest' — pin to an explicit tag
 ```
 
-An image with no tag at all (`image: postgres`) follows `latest` too and gets a `no tag` warning, except next to a `build:` key (the image is built locally) and for an `image:` action input under `with:`.
+An image with no tag at all (`image: postgres`) follows `latest` too and gets a `no tag` warning, except next to a `build:` key (the image is built locally) for an `image:` action input under `with:`, and for the `image:` of a Docker action under `runs:` (a Dockerfile path).
 
-A `name:` key is only read as an image inside an `image:` mapping or a `services:` entry: `artifacts: name:` and `environment: name:` are left alone.
+A `name:` key is only read as an image inside an `image:` mapping or a `services:` entry, including through a YAML anchor (`.img: &img` with `name: alpine:3.20`, used as `image: *img`, `<<: *img` or `- *img` under `services:`): `artifacts: name:` and `environment: name:` are left alone.
 
 Images written with a Docker Hub host (`docker.io/library/alpine:3.20`, `docker.io/alpine:3.20`) are resolved on Docker Hub and keep their written name.
 

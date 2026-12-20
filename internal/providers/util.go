@@ -66,10 +66,10 @@ func stripDependencyProxyPrefix(imageRef string) (string, bool) {
 // Regex pattern constants — centralised so no pattern is duplicated across files.
 const (
 	patternSHA          = `^[0-9a-f]{40}$`
-	patternDockerImage  = `(?m)^([^#\n]*image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
-	patternDockerName   = `(?m)^([^#\n]*name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
+	patternDockerImage  = `(?m)^(` + patternLineBody + `image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
+	patternDockerName   = `(?m)^(` + patternLineBody + `name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
 	patternGLService    = `(?m)^([\t ]*-[\t ]+['"]?)()(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?[\t ]*)$`
-	patternDockerPinned = `(?m)^[^#\n]*?image:\s+['"]?(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
+	patternDockerPinned = patternLinePrefix + `image:\s+['"]?(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
 	patternFromLine     = `(?m)^((?i:FROM)[ \t]+` + patternFromFlags + `)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
 	patternFromPinned   = `(?m)^#\s+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)\r?\n(?i:FROM)[ \t]+` + patternFromFlags + patternImageName + `@(sha256:[0-9a-f]+)`
 	// patternImageName matches an image name, optionally prefixed by a

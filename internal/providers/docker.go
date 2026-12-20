@@ -551,7 +551,52 @@ func isImageNameKey(content string, lineStart int) bool {
 	} else {
 		parent = mappingParent(lines, keyCol)
 	}
-	return isKeyLine(parent, "image") || isKeyLine(parent, "services")
+	if isKeyLine(parent, "image") || isKeyLine(parent, "services") {
+		return true
+	}
+	// `.img: &img` holding `name: alpine:3.20`, used as `image: *img`.
+	return anchorUsedAsImage(content, anchorOf(parent))
+}
+
+// anchorOf returns the anchor defined on a key line (`.img: &img` → "img").
+func anchorOf(keyLine string) string {
+	_, rest, ok := strings.Cut(keyLine, ":")
+	rest = strings.TrimSpace(rest)
+	if !ok || !strings.HasPrefix(rest, "&") {
+		return ""
+	}
+	name, _, _ := strings.Cut(rest[1:], " ")
+	return name
+}
+
+// anchorUsedAsImage reports whether the alias *anchor is used where an image
+// is expected: `image: *anchor`, `<<: *anchor` inside an `image:` mapping, or
+// `- *anchor` in a `services:` list.
+func anchorUsedAsImage(content, anchor string) bool {
+	if anchor == "" {
+		return false
+	}
+	alias := "*" + anchor
+	lines := strings.Split(content, "\n")
+	for i, line := range lines {
+		trimmed, _, ok := yamlLine(line)
+		if !ok || !strings.Contains(trimmed, alias) {
+			continue
+		}
+		value := func(prefix string) bool {
+			rest, found := strings.CutPrefix(trimmed, prefix)
+			return found && yamlKey(strings.TrimSpace(rest)) == alias
+		}
+		switch {
+		case value("image:"):
+			return true
+		case value("<<:") && isKeyLine(mappingParent(lines[:i], keyColumn(line)), "image"):
+			return true
+		case value("-") && isKeyLine(sequenceParent(lines[:i], yamlIndent(line)), "services"):
+			return true
+		}
+	}
+	return false
 }
 
 // isKeyLine reports whether a normalized key line opens the given key, with
@@ -615,12 +660,13 @@ func yamlKey(trimmed string) string {
 
 // untaggedImageRegex matches `image: name` with no tag nor digest, i.e. the
 // moving `latest` tag. Groups: (name).
-var untaggedImageRegex = regexp.MustCompile(`(?m)^[^#\n]*?image:[ \t]+['"]?([a-zA-Z0-9][a-zA-Z0-9_.\-/]*)['"]?[ \t]*(?:#[^\n]*)?\r?$`)
+var untaggedImageRegex = regexp.MustCompile(patternLinePrefix + `image:[ \t]+['"]?([a-zA-Z0-9][a-zA-Z0-9_.\-/]*)['"]?[ \t]*(?:#[^\n]*)?\r?$`)
 
 // warnUntaggedImages warns about images without a tag: they cannot be pinned
 // and silently follow `latest`. An image named next to a `build:` key is
-// built locally, and an `image:` action input (under `with:`) is not a
-// container image: both are left alone.
+// built locally; an `image:` action input (under `with:`) and the `image:` of
+// a Docker action (under `runs:`, a Dockerfile path such as `Dockerfile`) are
+// not registry images: all are left alone.
 func warnUntaggedImages(content string, warns *[]string) {
 	var lines []string
 	for _, loc := range untaggedImageRegex.FindAllStringSubmatchIndex(content, -1) {
@@ -630,7 +676,8 @@ func warnUntaggedImages(content string, warns *[]string) {
 		row := strings.Count(content[:loc[0]], "\n")
 		line := lines[row]
 		col := strings.Index(line, "image:")
-		if isKeyLine(mappingParent(lines[:row], col), "with") || hasSiblingKey(lines, row, col, "build") {
+		parent := mappingParent(lines[:row], col)
+		if isKeyLine(parent, "with") || isKeyLine(parent, "runs") || hasSiblingKey(lines, row, col, "build") {
 			continue
 		}
 		name := content[loc[2]:loc[3]]

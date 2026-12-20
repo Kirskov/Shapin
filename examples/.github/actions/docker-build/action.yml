@@ -1,0 +1,6 @@
+# Shapin example — Docker container action.
+name: docker-build
+description: Docker action built from its own Dockerfile
+runs:
+  using: docker
+  image: Dockerfile        # a Dockerfile path, not a registry image: left as is

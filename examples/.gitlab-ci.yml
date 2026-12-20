@@ -38,6 +38,15 @@ proxy-direct:
   image: $CI_DEPENDENCY_PROXY_DIRECT_GROUP_IMAGE_PREFIX/alpine:3.19
   script: true
 
+# Anchored image: the name: is pinned because *alpine-image is used as an image
+.alpine-image: &alpine-image
+  name: alpine:3.19
+  entrypoint: [""]
+
+anchored:
+  image: *alpine-image
+  script: true
+
 old:
   image: node@sha256:7bf4a586b423aac858176b3f683e35f08575c84500fbcfd1d433ad8568972ec6 # node:20.11.0                         # already pinned: --update moves it
   script: node --version

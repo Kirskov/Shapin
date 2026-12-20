@@ -352,7 +352,12 @@ func TestGitLabNameKeyOnlyInImageContext(t *testing.T) {
 		"  services:\n    - name: postgres:16\n      alias: db\n    - alias: cache\n      name: redis:7\n" +
 		"  artifacts:\n    name: coverage:report\n" +
 		"  environment:\n    name: review:app\n" +
-		"other:\n  image: &img\n    name: alpine:3.20\n"
+		"other:\n  image: &img\n    name: alpine:3.20\n" +
+		".base: &base\n  name: busybox:1.36\n  entrypoint: [\"\"]\n" +
+		"uses-anchor:\n  image: *base\n" +
+		".svc: &svc\n  name: mariadb:11\n" +
+		"with-services:\n  services:\n    - *svc\n" +
+		".unused: &unused\n  name: release:v1\n"
 	out, warns, err := r.Resolve(in, false, true)
 	if err != nil || len(warns) != 0 {
 		t.Fatalf("err=%v warns=%v", err, warns)
@@ -362,6 +367,9 @@ func TestGitLabNameKeyOnlyInImageContext(t *testing.T) {
 		"- name: postgres@" + regressionDigest + " # postgres:16\n",
 		"name: redis@" + regressionDigest + " # redis:7\n",
 		"name: alpine@" + regressionDigest + " # alpine:3.20\n",
+		"name: busybox@" + regressionDigest + " # busybox:1.36\n",
+		"name: mariadb@" + regressionDigest + " # mariadb:11\n",
+		"name: release:v1\n", // anchor never used as an image
 		"name: coverage:report\n",
 		"name: review:app\n",
 	} {
@@ -440,6 +448,12 @@ func TestUntaggedImagesAreWarned(t *testing.T) {
 	_, warns, _ = gh.Resolve(in, false, true)
 	if len(warns) != 1 || !strings.Contains(warns[0], "docker image node: no tag") {
 		t.Errorf("workflow warns = %v, want one for node only", warns)
+	}
+
+	// A Docker action builds its image from a Dockerfile: not a registry image.
+	_, warns, _ = gh.Resolve("name: build\nruns:\n  using: docker\n  image: Dockerfile\n", false, true)
+	if len(warns) != 0 {
+		t.Errorf("action.yml warns = %v, want none", warns)
 	}
 }
 
