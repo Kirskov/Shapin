@@ -63,7 +63,12 @@ Project: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Governan
 | GitLab `services:` (bare) | `- postgres:15` | `- postgres@sha256:abc123... # postgres:15` |
 | GitLab `services:` (map) | `- name: redis:7` | `- name: redis@sha256:def456... # redis:7` |
 
-Already-pinned refs and digests are left untouched, unless you opt in to moving them to newer releases with `--update` (see [Updating pinned refs](docs/updates.md)). Every provider checks pinned SHAs against their current tag — a warning is printed if a release tag (`v4.2.2`, `node:20.11.1`) has been moved to a different commit or digest (drift detection). Series tags such as `v4` or `node:20` are expected to move and are not checked; when pinning one, Shapin records the release it points to (`# v4.2.2`) if the repository has one. Using `latest` as a tag also prints a warning.
+Already-pinned refs and digests are left untouched, unless you opt in to moving them to newer releases with `--update` (see [Updating pinned refs](docs/updates.md)). They are still checked against their tag on every run:
+
+- **A Git release tag that moved** (`# v4.2.2` now on another commit) is a warning: someone rewrote a release.
+- **An image tag on a new digest** (`node:20.11.1` rebuilt on new base layers) is a notice: the pinned digest still works, and `--update` moves to the new one.
+- **Series tags** (`v4`, `node:20`, `python:slim`) move by design and are not checked. When pinning one, Shapin records the release it points to (`# v4.2.2`) if the repository has one. To forbid them in CI, add [`--fail-on-alias`](docs/ci.md#require-release-tags).
+- **`latest`** prints a warning.
 
 See [Providers](docs/providers.md) for every supported file and reference type.
 

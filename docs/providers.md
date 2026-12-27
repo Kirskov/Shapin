@@ -32,7 +32,9 @@ Pins `uses: owner/repo@tag` refs to their commit SHA. Works anonymously, but `--
 
 **Version comment.** A series tag such as `v4` or `v4.2` moves to each new release of the series. The comment therefore records the release it points to (`v4.2.2`), found in the repository's tags. If no `vX.Y.Z` tag of the series points to the same commit, or the tags cannot be listed, the comment keeps the ref as written. The same applies to Forgejo and Gitea actions, GitLab components and Terraform modules.
 
-**Drift.** Already-pinned refs (`@sha # tag`) are checked for drift: a warning is printed if a release tag such as `v4.2.2` now points to a different commit. A series tag (`# v4`, `# v4.2`) is not checked, because moving is what it is for.
+**Drift.** Already-pinned refs (`@sha # tag`) are checked for drift: a warning is printed if a release tag such as `v4.2.2` now points to a different commit. A series tag (`# v4`, `# v4.2`) is not checked, because moving is what it is for; [`--fail-on-alias`](ci.md#require-release-tags) reports it instead.
+
+**Pinned images.** A pinned image whose tag now points to another digest was rebuilt, usually on new base layers. The pinned digest still works, so Shapin prints a notice, not a warning, and `--check` passes. Image tags with no number or a single one (`alpine`, `node:20`) are not looked up. This applies to `image:` keys, GitLab `name:` keys and `services:` items, Dockerfiles and custom patterns. `--update` moves YAML images and Dockerfile `FROM` lines to the new digest (see [What is updated](updates.md#what-is-updated)).
 
 `slsa-framework/slsa-github-generator` is intentionally left on its tag: it must be referenced as `@vX.Y.Z` and fails when pinned to a SHA (OpenSSF Scorecard exempts it for the same reason).
 

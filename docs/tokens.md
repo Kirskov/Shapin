@@ -13,6 +13,7 @@
 | Pinning Terraform Git modules | No for public repositories; the matching host token for private ones |
 | Pinning a series tag (`@v4`) | Same as pinning, plus one listing of the repository's tags to find the release it points to |
 | Scanning already-pinned files | Same as pinning — already-pinned release tags are re-resolved once per run for drift detection; series tags (`# v4`, `# node:20`) are not |
+| `--check --fail-on-alias` | Same as pinning, plus one listing of the tags of each Git alias, and one manifest download for each image tag that may be an alias. Docker Hub counts a manifest download as a pull (anonymous limit: 100 pulls per 6 hours per IP) |
 | Updating pinned refs (`--update`) | Same tokens as pinning. Each pinned dependency's tags are listed, and with a cooldown GitHub commit dates are fetched too: set `--github-token`, or the anonymous limit is reached quickly |
 
 Prefer passing tokens through the `GITHUB_TOKEN` / `GITLAB_TOKEN` / `FORGEJO_TOKEN` / `GITEA_TOKEN` environment variables (or CI secrets) rather than storing them in a committed `.shapin.json`.

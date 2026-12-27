@@ -76,13 +76,14 @@ Then rerun `shapin --path .` to resolve the new digest.
 |---|---|---|
 | `--path` | `.` | Path to the project to scan |
 | `--dry-run` | `true` | Show diff without writing files |
-| `--check` | `false` | CI mode: never write files, exit `1` if any ref is unpinned, has drifted or cannot be verified |
+| `--check` | `false` | CI mode: never write files, exit `1` if any ref is unpinned, a release tag moved, or a ref cannot be verified (see [CI check mode](ci.md#ci-check-mode)) |
 | `--pin-refs` | `true` | Pin `uses:`, `component:` and Terraform module `?ref=` refs to SHAs |
 | `--pin-images` | `true` | Pin Docker `image:` tags to digests |
 | `--update` | `none` | Update pinned refs and images to newer tags: `none`, `patch`, `minor` or `major` (see [Updating pinned refs](updates.md)) |
 | `--update-cooldown-days` | `0` | Only update to tags whose commit is at least this many days old |
 | `--update-ignore` | — | Comma-separated dependency names or glob patterns never updated |
 | `--fail-on-update` | `false` | With `--check` and `--update`: also fail when an allowed update exists (see [CI check mode](updates.md#ci-check-mode)) |
+| `--fail-on-alias` | `false` | With `--check`: also fail on tags that move to new releases (`v4`, `node:alpine`) and suggest a release (see [Require release tags](ci.md#require-release-tags)) |
 | `--verbose` | `false` | Text output: also list the refs that are already pinned, per file and line |
 | `--registry-auth` | `false` | Use the Docker CLI credentials for private registries (see [Private registries](private-registries.md#private-registries)); command line only |
 | `--exclude` | — | Comma-separated glob patterns of files to skip |
@@ -99,7 +100,7 @@ Then rerun `shapin --path .` to resolve the new digest.
 
 Tokens can also be set via environment variables `GITHUB_TOKEN` and `GITLAB_TOKEN`.
 
-Warnings (drift, branch refs, resolution failures) are always written to stderr, so they never pollute `--output` or piped output.
+Warnings (a Git release tag that moved, branch refs, resolution failures) and notices (an image tag rebuilt on a new digest) are always written to stderr, so they never pollute `--output` or piped output. Warnings fail `--check`; notices do not.
 
 ## Output formats
 
