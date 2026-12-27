@@ -32,13 +32,33 @@ var dockerNameRegex = regexp.MustCompile(patternDockerName)
 // GitLab CI services: blocks.
 var dockerServiceRegex = regexp.MustCompile(patternGLService)
 
-// dockerPinnedRegex matches already-pinned `image: name@sha256:digest # tag`.
+// dockerPinnedRegex matches already-pinned `image: name@sha256:digest # tag`
+// (and the `container:` and `uses: docker://` forms of GitHub workflows).
 var dockerPinnedRegex = regexp.MustCompile(patternDockerPinned)
 
 // gitlabPinnedNameRegex matches the pinned images of GitLab that are not on
 // an `image:` key: `services:` list items and `name:` keys.
 var gitlabPinnedNameRegex = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+(?:name:[ \t]+)?|name:[ \t]+)['"]?(` +
 	patternImageName + `)@(sha256:[0-9a-f]+)['"]?[ \t]+#[ \t]+(\S+)`)
+
+// Images named outside an `image:` key in GitHub, Forgejo and Gitea
+// workflows: `container: node:20` and `uses: docker://alpine:3.20`.
+var (
+	workflowContainerRegex = regexp.MustCompile(patternGHContainer)
+	workflowDockerUseRegex = regexp.MustCompile(patternGHDockerAction)
+	workflowUntaggedRegex  = regexp.MustCompile(patternGHUntagged)
+)
+
+// resolveWorkflowImages pins the images of a GitHub-style workflow that are
+// not under an `image:` key: the short form of a job container and Docker
+// Hub actions. Those with no tag are reported, as they follow `latest`.
+func (d *dockerResolver) resolveWorkflowImages(content string, warns *[]string) string {
+	for _, m := range workflowUntaggedRegex.FindAllStringSubmatch(content, -1) {
+		warnNoTag(warns, "docker image "+m[1])
+	}
+	content = d.pinImageRefs(workflowContainerRegex, content, warns)
+	return d.pinImageRefs(workflowDockerUseRegex, content, warns)
+}
 
 // dockerResolver resolves image tags to digests. Registry access is
 // anonymous unless registry credentials were provided (--registry-auth); see
@@ -147,7 +167,10 @@ func (d *dockerResolver) resolveServices(content string, warns *[]string) string
 			if len(parts) < 6 {
 				return match
 			}
-			return d.pinImageParts(match, parts, warns)
+			if pinned, comment, ok := d.pinImage(parts, warns); ok {
+				return pinned + " # " + comment
+			}
+			return match
 		})
 	}
 	return strings.Join(lines, "\n")
@@ -175,8 +198,7 @@ func (d *dockerResolver) pinImageRefs(re *regexp.Regexp, content string, warns *
 // pinImageRefsWhere is pinImageRefs restricted to the matches, given by their
 // start offset, that keep accepts (all of them when keep is nil).
 func (d *dockerResolver) pinImageRefsWhere(re *regexp.Regexp, content string, warns *[]string, keep func(start int) bool) string {
-	var b strings.Builder
-	last := 0
+	var edits []edit
 	for _, loc := range re.FindAllStringSubmatchIndex(content, -1) {
 		start, end := loc[0], loc[1]
 		if end < len(content) && strings.IndexByte("@:/", content[end]) >= 0 {
@@ -185,22 +207,15 @@ func (d *dockerResolver) pinImageRefsWhere(re *regexp.Regexp, content string, wa
 		if keep != nil && !keep(start) {
 			continue
 		}
-		parts := make([]string, len(loc)/2)
-		for i := range parts {
-			if loc[2*i] >= 0 {
-				parts[i] = content[loc[2*i]:loc[2*i+1]]
-			}
-		}
-		b.WriteString(content[last:start])
+		parts := submatches(content, loc)
 		if len(parts) < 6 {
-			b.WriteString(parts[0])
-		} else {
-			b.WriteString(d.pinImageParts(parts[0], parts, warns))
+			continue
 		}
-		last = end
+		if pinned, comment, ok := d.pinImage(parts, warns); ok {
+			edits = append(edits, pinEdits(content, start, end, pinned, comment)...)
+		}
 	}
-	b.WriteString(content[last:])
-	return b.String()
+	return applyEdits(content, edits)
 }
 
 // warnIfDrifted checks already-pinned image digests and warns if the tag now
@@ -235,7 +250,9 @@ func isImageAlias(tag string) bool {
 	return alias
 }
 
-func (d *dockerResolver) pinImageParts(match string, parts []string, warns *[]string) string {
+// pinImage resolves one image match: it returns the pinned text and the
+// version comment (`name:tag`), or ok=false to leave the match as is.
+func (d *dockerResolver) pinImage(parts []string, warns *[]string) (pinned, comment string, ok bool) {
 	// parts[1]=prefix (e.g. "  image: "), parts[2]=optional proxy var prefix,
 	// parts[3]=image name, parts[4]=tag, parts[5]=closing quote
 	prefix, proxyVar, image, tag, suffix := parts[1], parts[2], parts[3], parts[4], parts[5]
@@ -257,18 +274,18 @@ func (d *dockerResolver) pinImageParts(match string, parts []string, warns *[]st
 	}
 
 	if isSHA(tag) {
-		return match
+		return "", "", false
 	}
 	if tag == "latest" {
 		warnLatest(warns, "docker image "+strippedImage+":"+tag)
-		return match
+		return "", "", false
 	}
 	digest, err := d.cache.getOrSet(strippedImage+":"+tag, func() (string, error) {
 		return d.fetchDigest(strippedImage, tag)
 	})
 	if err != nil {
 		*warns = append(*warns, fmt.Sprintf("docker image %s:%s: %v", strippedImage, tag, err))
-		return match
+		return "", "", false
 	}
 	// Preserve the dependency proxy variable prefix in the output so the
 	// pipeline continues to pull through the proxy.
@@ -277,7 +294,7 @@ func (d *dockerResolver) pinImageParts(match string, parts []string, warns *[]st
 		outputImage = proxyVar + strippedImage
 	}
 	d.reportImageAlias(strippedImage, tag, warns)
-	return fmt.Sprintf("%s%s@%s%s # %s:%s", prefix, outputImage, digest, suffix, strippedImage, tag)
+	return prefix + outputImage + "@" + digest + suffix, strippedImage + ":" + tag, true
 }
 
 // cachedDigest is fetchDigest deduplicated through the resolver's cache.

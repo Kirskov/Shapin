@@ -79,6 +79,7 @@ func (r *githubResolver) Resolve(content string, pinActions, pinImages bool) (st
 	var warns []string
 	if pinImages {
 		content = r.docker.resolveImages(content, &warns)
+		content = r.docker.resolveWorkflowImages(content, &warns)
 		content = r.docker.updateImages(content, &warns)
 	}
 	if !pinActions {

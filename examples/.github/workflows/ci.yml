@@ -19,7 +19,9 @@ jobs:
       - uses: actions/setup-go@v5.0.0
       - uses: docker/login-action@v3.0.0
       - uses: github/codeql-action/init@v3   # action in a sub-directory
-      - { name: "lint #1", uses: actions/setup-node@v4.0.0 }   # flow style: a quoted # is not a comment
+      - { name: "lint #1", uses: actions/setup-node@v4.0.0 }   # flow style: the version comment goes after the brace
+      - uses: "actions/setup-python@v5.0.0"   # quoted: pinned, quotes kept
+      - uses: docker://alpine:3.20             # Docker Hub action: pinned to a digest; --fail-on-alias suggests e.g. alpine:3.20.10
 
       # Already pinned to old versions: checked for drift, moved by --update
       - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608 # v4.1.0
@@ -30,7 +32,14 @@ jobs:
       - uses: ./.github/actions/setup       # local action
       - uses: actions/checkout@main         # branch ref: warning
       - uses: kirskov/no-such-action@main   # cannot be resolved: warning, --check fails
+      - uses: docker://busybox              # no tag: warning, left as is
       # - uses: kirskov/removed-action@v1   # commented out: ignored
+
+  short-container:
+    runs-on: ubuntu-latest
+    container: node:20.11.0                 # short form of container: pinned to a digest
+    steps:
+      - run: node --version
 
   latest:
     runs-on: ubuntu-latest

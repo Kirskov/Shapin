@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -69,9 +70,17 @@ const (
 	patternDockerImage  = `(?m)^(` + patternLineBody + `image:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
 	patternDockerName   = `(?m)^(` + patternLineBody + `name:\s+['"]?)(\$\{[A-Z0-9_]+\}/|\$[A-Z0-9_]+/)?(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
 	patternGLService    = `(?m)^([\t ]*-[\t ]+['"]?)()(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?[\t ]*)$`
-	patternDockerPinned = patternLinePrefix + `image:\s+['"]?(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?\s+#\s+(\S+)`
-	patternFromLine     = `(?m)^((?i:FROM)[ \t]+` + patternFromFlags + `)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
-	patternFromPinned   = `(?m)^#\s+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)\r?\n(?i:FROM)[ \t]+` + patternFromFlags + patternImageName + `@(sha256:[0-9a-f]+)`
+	patternDockerPinned = patternLinePrefix + `(?:(?:image|container):\s+['"]?|uses:[ \t]+['"]?docker://)(` + patternImageName + `)@(sha256:[0-9a-f]+)['"]?` + patternFlowEnd + `\s+#\s+(\S+)`
+	// patternGHContainer matches the short form of a GitHub Actions job
+	// container, `container: node:20` (same groups as patternDockerImage).
+	patternGHContainer = `(?m)^(` + patternLineBody + `container:[ \t]+['"]?)()(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
+	// patternGHDockerAction matches a Docker Hub action, `uses: docker://alpine:3.20`.
+	patternGHDockerAction = `(?m)^(` + patternLineBody + `uses:[ \t]+['"]?docker://)()(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?)`
+	// patternGHUntagged matches those two forms when they name no tag nor
+	// digest: they follow `latest`.
+	patternGHUntagged = `(?m)^` + patternLineBody + `(?:container:[ \t]+['"]?|uses:[ \t]+['"]?docker://)(` + patternImageName + `)['"]?[ \t]*(?:#.*)?$`
+	patternFromLine   = `(?m)^((?i:FROM)[ \t]+` + patternFromFlags + `)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)((?:[ \t][^\n]*)?\r?(?:\n|$))`
+	patternFromPinned = `(?m)^#\s+(` + patternImageName + `):([a-zA-Z0-9_.\-]+)\r?\n(?i:FROM)[ \t]+` + patternFromFlags + patternImageName + `@(sha256:[0-9a-f]+)`
 	// patternImageName matches an image name, optionally prefixed by a
 	// registry with a port (`registry.local:5000/app`). The port is only
 	// consumed when followed by `/`, so `node:20` still splits into name/tag.
@@ -84,12 +93,22 @@ const (
 	// The `uses:` and `component:` patterns start with it, so commented-out
 	// refs are left alone: a dead ref in a comment must not block pinning the
 	// rest of the file.
-	patternLineBody        = `(?:[^#"'\n]|[^\s#"'\n]#|"[^"\n]*"|'[^'\n]*'|["'])*?`
-	patternLinePrefix      = `(?m)^` + patternLineBody
-	patternGHAction        = `(?m)^(` + patternLineBody + `uses:\s+)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([^\s#]+)`
-	patternGHPinned        = patternLinePrefix + `uses:\s+([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})\s+#\s+(\S+)`
-	patternGLComponent     = `(?m)^(` + patternLineBody + `component:\s+)(\$?[a-zA-Z0-9_.\-/]+)@([^\s#]+)`
-	patternGLPinned        = patternLinePrefix + `component:\s+((?:\$CI_SERVER_(?:FQDN|HOST)/)?[a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})\s+#\s+(\S+)`
+	patternLineBody   = `(?:[^#"'\n]|[^\s#"'\n]#|"[^"\n]*"|'[^'\n]*'|["'])*?`
+	patternLinePrefix = `(?m)^` + patternLineBody
+	// patternRef matches a Git ref: it ends at a space, a comment, a closing
+	// quote or the end of a flow collection (`{ uses: a/b@v4 }`).
+	patternRef = `[^\s#'"{}\[\],]+`
+	// patternFlowEnd matches the rest of a flow collection between a pinned
+	// ref and its version comment, which Shapin writes at the end of the line
+	// (`{ uses: a/b@sha, with: { x: y } } # v4.2.2`). It must start with `,`,
+	// `}` or `]`, so that in block style only spaces come before the comment.
+	patternFlowEnd = `(?:[ \t]*[,}\]][^#\n]*?)?`
+	// The action and component patterns capture (prefix, path, ref, closing
+	// quote); the prefix ends with the opening quote, if any.
+	patternGHAction        = `(?m)^(` + patternLineBody + `uses:\s+['"]?)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@(` + patternRef + `)(['"]?)`
+	patternGHPinned        = patternLinePrefix + `uses:\s+['"]?([a-zA-Z0-9_.-]+/[a-zA-Z0-9_./%-]+)@([0-9a-f]{40})['"]?` + patternFlowEnd + `\s+#\s+(\S+)`
+	patternGLComponent     = `(?m)^(` + patternLineBody + `component:\s+['"]?)(\$?[a-zA-Z0-9_.\-/]+)@(` + patternRef + `)(['"]?)`
+	patternGLPinned        = patternLinePrefix + `component:\s+['"]?((?:\$CI_SERVER_(?:FQDN|HOST)/)?[a-zA-Z0-9_.\-/]+)@([0-9a-f]{40})['"]?` + patternFlowEnd + `\s+#\s+(\S+)`
 	patternGLInputTag      = `(?m)^(\s+[A-Z0-9_]*TAG[A-Z0-9_]*:\s+['"]?)(` + patternImageName + `):([a-zA-Z0-9_.\-]+)(['"]?\s*)$`
 	patternGLMappedVersion = `(?m)^(\s*)([A-Z0-9_]+):\s+(['"]?)([A-Za-z0-9][A-Za-z0-9._\-]*)(['"]?)[^\S\n]*$`
 
@@ -380,6 +399,81 @@ func versionComment(cache *syncCache, key, ref, sha string, list func() ([]remot
 	return tag
 }
 
+// quotesMatch reports whether a match opened and closed with the same quote
+// (or none): prefix ends with the opening quote, if any.
+func quotesMatch(prefix, closing string) bool {
+	opening := ""
+	if n := len(prefix); n > 0 && (prefix[n-1] == '"' || prefix[n-1] == '\'') {
+		opening = prefix[n-1:]
+	}
+	return opening == closing
+}
+
+// commentOffset returns where the version comment of a ref ending at end
+// goes. A YAML comment runs to the end of the line, so when the line goes on
+// after the ref (`{ uses: a/b@v4, name: x }`), the comment is placed at the
+// end of that content, before any comment already there, instead of right
+// after the ref where it would swallow the rest of the line.
+func commentOffset(content string, end int) int {
+	lineEnd := strings.IndexByte(content[end:], '\n')
+	if lineEnd < 0 {
+		lineEnd = len(content) - end
+	}
+	rest := strings.TrimSuffix(content[end:end+lineEnd], "\r")
+	code := rest
+	var quote byte
+	for i := 0; i < len(rest); i++ {
+		switch c := rest[i]; {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '#' && (i == 0 || rest[i-1] == ' ' || rest[i-1] == '\t'):
+			code = rest[:i]
+			i = len(rest)
+		}
+	}
+	code = strings.TrimRight(code, " \t")
+	return end + len(code)
+}
+
+// edit replaces content[start:end] with text; start == end inserts text.
+type edit struct {
+	start, end int
+	text       string
+}
+
+// applyEdits applies non-overlapping edits, given in any order. Insertions
+// at the same offset keep their order.
+func applyEdits(content string, edits []edit) string {
+	sort.SliceStable(edits, func(i, j int) bool { return edits[i].start < edits[j].start })
+	var b strings.Builder
+	last := 0
+	for _, e := range edits {
+		if e.start < last {
+			continue // overlaps a previous edit
+		}
+		b.WriteString(content[last:e.start])
+		b.WriteString(e.text)
+		last = e.end
+	}
+	b.WriteString(content[last:])
+	return b.String()
+}
+
+// pinEdits returns the edits pinning a ref that ends at end: replacement
+// replaces content[start:end], and the version comment is added where
+// commentOffset puts it.
+func pinEdits(content string, start, end int, replacement, comment string) []edit {
+	at := commentOffset(content, end)
+	if at == end {
+		return []edit{{start, end, replacement + " # " + comment}}
+	}
+	return []edit{{start, end, replacement}, {at, at, " # " + comment}}
+}
+
 // actionPinner pins `uses: owner/repo@tag` refs to their SHAs using a shared cache.
 // It is used by both the GitHub and Forgejo resolvers which share the same regex and
 // output format, differing only in their fetch function and error prefix.
@@ -395,41 +489,67 @@ type actionPinner struct {
 // not exist on that repository), but it is reported in warns: the ref stays
 // unpinned, and --check must not pass it as if it were.
 func (ap *actionPinner) pin(content string, warns *[]string) (string, error) {
-	var resolveErr error
-	result := replaceMatches(githubActionRegex, content, func(parts []string) (string, bool) {
+	var (
+		resolveErr error
+		edits      []edit
+	)
+	for _, loc := range githubActionRegex.FindAllStringSubmatchIndex(content, -1) {
+		parts := submatches(content, loc)
+		replacement, comment, ok := ap.pinMatch(parts, warns, &resolveErr)
 		if resolveErr != nil {
-			return "", false
+			return content, resolveErr
 		}
-		prefix, action, ref := parts[1], parts[2], parts[3]
-		if isSHA(ref) || isTagOnlyAction(actionRepoPath(action)) {
-			return "", false
+		if ok {
+			edits = append(edits, pinEdits(content, loc[0], loc[1], replacement, comment)...)
 		}
-		if isUnstableBranch(ref) {
-			warnBranchRef(ap.name, action, ref)
+	}
+	return applyEdits(content, edits), nil
+}
+
+// submatches returns the groups of a match given by its indices ("" for a
+// group that did not participate).
+func submatches(content string, loc []int) []string {
+	parts := make([]string, len(loc)/2)
+	for i := range parts {
+		if loc[2*i] >= 0 {
+			parts[i] = content[loc[2*i]:loc[2*i+1]]
 		}
-		repoPath := actionRepoPath(action)
-		sha, err := ap.cache.getOrSet(repoPath+"@"+ref, func() (string, error) {
-			return ap.resolve(repoPath, ref)
-		})
-		if err != nil {
-			if isUnstableBranch(ref) {
-				*warns = append(*warns, notPinnedMessage(fmt.Sprintf("%s: %s@%s", ap.name, repoPath, ref), err))
-				return "", false
-			}
-			resolveErr = fmt.Errorf("%s: %s@%s: %w", ap.name, repoPath, ref, err)
-			return "", false
-		}
-		var list func() ([]remoteTag, error)
-		if ap.list != nil {
-			list = func() ([]remoteTag, error) { return ap.list(repoPath) }
-		}
-		comment := versionComment(ap.cache, repoPath, ref, sha, list)
-		if ap.aliases && isGitAlias(comment) {
-			warnAlias(warns, repoPath+"@"+ref, "")
-		}
-		return fmt.Sprintf("%s%s@%s # %s", prefix, action, sha, comment), true
+	}
+	return parts
+}
+
+// pinMatch resolves one `uses:` match: it returns the pinned text and the
+// version comment, or ok=false to leave the match as is. A fatal resolution
+// error is stored in resolveErr.
+func (ap *actionPinner) pinMatch(parts []string, warns *[]string, resolveErr *error) (replacement, comment string, ok bool) {
+	prefix, action, ref, closing := parts[1], parts[2], parts[3], parts[4]
+	if !quotesMatch(prefix, closing) || isSHA(ref) || isTagOnlyAction(actionRepoPath(action)) {
+		return "", "", false
+	}
+	if isUnstableBranch(ref) {
+		warnBranchRef(ap.name, action, ref)
+	}
+	repoPath := actionRepoPath(action)
+	sha, err := ap.cache.getOrSet(repoPath+"@"+ref, func() (string, error) {
+		return ap.resolve(repoPath, ref)
 	})
-	return result, resolveErr
+	if err != nil {
+		if isUnstableBranch(ref) {
+			*warns = append(*warns, notPinnedMessage(fmt.Sprintf("%s: %s@%s", ap.name, repoPath, ref), err))
+			return "", "", false
+		}
+		*resolveErr = fmt.Errorf("%s: %s@%s: %w", ap.name, repoPath, ref, err)
+		return "", "", false
+	}
+	var list func() ([]remoteTag, error)
+	if ap.list != nil {
+		list = func() ([]remoteTag, error) { return ap.list(repoPath) }
+	}
+	comment = versionComment(ap.cache, repoPath, ref, sha, list)
+	if ap.aliases && isGitAlias(comment) {
+		warnAlias(warns, repoPath+"@"+ref, "")
+	}
+	return prefix + action + "@" + sha + closing, comment, true
 }
 
 // driftChecker checks already-pinned refs for SHA drift.

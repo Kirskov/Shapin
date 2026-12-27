@@ -460,20 +460,18 @@ func (r *gitlabResolver) resolveHostVar(component string) string {
 // component that cannot be resolved stays unpinned and is reported in warns,
 // so that --check fails on it.
 func (r *gitlabResolver) pinComponents(content string, warns *[]string) (string, error) {
-	var resolveErr error
-	result := replaceMatches(gitlabComponentRegex, content, func(parts []string) (string, bool) {
-		if resolveErr != nil {
-			return "", false
-		}
-		prefix, component, ref := parts[1], parts[2], parts[3]
-		if isSHA(ref) {
-			return "", false
+	var edits []edit
+	for _, loc := range gitlabComponentRegex.FindAllStringSubmatchIndex(content, -1) {
+		parts := submatches(content, loc)
+		prefix, component, ref, closing := parts[1], parts[2], parts[3], parts[4]
+		if !quotesMatch(prefix, closing) || isSHA(ref) {
+			continue
 		}
 		// Resolve known GitLab host variables to the configured host.
 		resolved := r.resolveHostVar(component)
 		// Skip if path still contains a variable we can't resolve.
 		if strings.HasPrefix(resolved, "$") {
-			return "", false
+			continue
 		}
 		sha, err := r.cache.getOrSet("component:"+resolved+"@"+ref, func() (string, error) {
 			return r.fetchComponentSHA(resolved, ref)
@@ -484,7 +482,7 @@ func (r *gitlabResolver) pinComponents(content string, warns *[]string) (string,
 				msg += " (try --gitlab-token if this is a private component)"
 			}
 			*warns = append(*warns, msg)
-			return "", false
+			continue
 		}
 		if isUnstableBranch(ref) {
 			warnBranchRef("GitLab", component, ref)
@@ -495,9 +493,9 @@ func (r *gitlabResolver) pinComponents(content string, warns *[]string) (string,
 		if r.aliases && isGitAlias(comment) {
 			warnAlias(warns, component+"@"+ref, "")
 		}
-		return fmt.Sprintf("%s%s@%s # %s", prefix, component, sha, comment), true
-	})
-	return result, resolveErr
+		edits = append(edits, pinEdits(content, loc[0], loc[1], prefix+component+"@"+sha+closing, comment)...)
+	}
+	return applyEdits(content, edits), nil
 }
 
 // warnIfDrifted checks already-pinned component refs and warns if the SHA has changed.
