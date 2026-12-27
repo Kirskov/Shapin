@@ -210,7 +210,16 @@ func (d *dockerResolver) warnIfDrifted(content string, warns *[]string) {
 			tag, _ := strings.CutPrefix(comment, image+":")
 			return tag
 		},
+		moves: isImageVersionAlias,
 	}).checkAll(content, warns)
+}
+
+// isImageVersionAlias reports whether an image tag names a release series
+// (`3`, `20-alpine`, `1.27`) rather than one release: it is rebuilt on every
+// release of the series, so its digest is expected to change.
+func isImageVersionAlias(tag string) bool {
+	v, ok := parseImageVersion(tag)
+	return ok && len(v.nums) < 3
 }
 
 func (d *dockerResolver) pinImageParts(match string, parts []string, warns *[]string) string {

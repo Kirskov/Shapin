@@ -37,7 +37,7 @@ Notes:
 - **Keep regexes narrow:** anchor them on a variable name or a command (`IMAGE=`, `docker pull`), not on free text. A loose pattern such as `docker run .*(?P<image>\S+:\S+)` also captures values like `--name app:x`.
 - **Regexes** use [Go syntax](https://pkg.go.dev/regexp/syntax) (RE2, linear time). In JSON, backslashes are doubled. Add `(?m)` to make `^` and `$` match at line boundaries.
 - **What gets pinned:** a captured value must be a valid image reference (`name:tag`, lowercase repository, optional `host:port/`). Values containing a variable (`$VAR`, `${VAR}`) are skipped. A missing tag or `latest` produces a warning.
-- **Drift:** an already pinned `name:tag@sha256:…` is checked against the registry; a drifted digest produces a warning, as for other images.
+- **Drift:** an already pinned `name:tag@sha256:…` is checked against the registry; a drifted digest produces a warning, as for other images. Series tags (`node:20`, `alpine:3`) are rebuilt on every release and are not checked.
 - **Precedence:** `custom-files` and `custom-patterns` take precedence over the built-in formats, and a file is handled by a single provider. A custom pattern on `docker-compose.yml` therefore replaces the Compose provider for that file.
 - **Options:** custom patterns follow `--pin-images`. `custom-files` follow the options of their format. `--registry-auth` applies to both.
 - **pre-commit:** the hooks only run when a standard file is staged. For your custom files, override `files` in your `.pre-commit-config.yaml`.

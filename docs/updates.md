@@ -55,7 +55,7 @@ The following are not updated (see [Upgrading pinned refs](usage.md#upgrading-pi
 
 The newest tag allowed is chosen. Shapin also follows these rules:
 
-- **The tag keeps its precision.** A ref on `v4` follows major tags only, so it moves to `v5` and never to `v4.2.0`. That is why `v4` cannot move with `patch` or `minor`.
+- **The tag keeps its precision.** A ref on `v4` follows major tags only, so it moves to `v5` and never to `v4.2.0`. That is why `v4` cannot move with `patch` or `minor`. Refs pinned since Shapin v1.13.0 record the full release (`# v4.2.2`) whenever the repository has one, so every level applies to them.
 - **The tag keeps its prefix.** `v1.2.0` moves only to tags that start with `v`, and `1.2.0` only to tags without one.
 - **Image variants are kept.** A Docker tag can carry a variant after a dash: `22-alpine` only moves to `24-alpine`, never to `24` or `24-slim`. The variant must match exactly, so `1.27.4-alpine3.20` stays on `alpine3.20`.
 - **Pre-releases are skipped.** For example, `v5.0.0-rc.1` and `v2.1.0-beta`. For Git refs, every suffixed tag is skipped. A current tag that is not a version (`main`, `latest`, `v1.2.3-rc1`) is never updated.

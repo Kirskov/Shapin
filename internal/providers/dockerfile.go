@@ -49,6 +49,9 @@ func (r *dockerfileResolver) warnIfDrifted(content string, warns *[]string) {
 	// generic driftChecker convention — so we handle it inline.
 	for _, parts := range dockerfileFromPinned.FindAllStringSubmatch(content, -1) {
 		image, tag, pinnedSHA := parts[1], parts[2], parts[3]
+		if isImageVersionAlias(tag) {
+			continue // rebuilt on every release of the series
+		}
 		currentSHA, err := r.docker.cachedDigest(image, tag)
 		if err != nil {
 			continue
@@ -216,6 +219,9 @@ func (r *dockerfileResolver) pinArgValue(name, image, value string, warns *[]str
 	if tag == "latest" {
 		warnLatest(warns, "Dockerfile ARG "+name+"="+value)
 		return "", false
+	}
+	if pinned != "" && isImageVersionAlias(tag) {
+		return "", false // rebuilt on every release of the series: no drift check
 	}
 	digest, err := r.docker.cachedDigest(image, tag)
 	if err != nil {

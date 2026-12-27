@@ -488,7 +488,10 @@ func (r *gitlabResolver) pinComponents(content string, warns *[]string) (string,
 		if isUnstableBranch(ref) {
 			warnBranchRef("GitLab", component, ref)
 		}
-		return fmt.Sprintf("%s%s@%s # %s", prefix, component, sha, ref), true
+		comment := versionComment(r.cache, "component:"+resolved, ref, sha, func() ([]remoteTag, error) {
+			return r.updateSource().list(resolved)
+		})
+		return fmt.Sprintf("%s%s@%s # %s", prefix, component, sha, comment), true
 	})
 	return result, resolveErr
 }
@@ -500,6 +503,7 @@ func (r *gitlabResolver) warnIfDrifted(content string, warns *[]string) {
 		kind:        "ref",
 		resolve:     cachedResolver(r.cache, "component:", r.fetchComponentSHA),
 		repoPath:    r.resolveHostVar, // $CI_SERVER_FQDN/… → gitlab.com/…
+		moves:       isVersionAlias,
 	}).checkAll(content, warns)
 }
 

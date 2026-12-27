@@ -319,6 +319,67 @@ func isTagOnlyAction(repoPath string) bool {
 	return tagOnlyActions[strings.ToLower(repoPath)]
 }
 
+// isVersionAlias reports whether tag names a release series rather than one
+// release: `v4` or `v4.1`. Such a tag moves on every release of the series,
+// so a pinned SHA that no longer matches it has not drifted.
+func isVersionAlias(tag string) bool {
+	v, ok := parseVersion(tag)
+	return ok && len(v.nums) < 3
+}
+
+// preciseTag returns the full version tag (`v4.2.2`) of the release that the
+// alias (`v4`) points to: the highest `vX.Y.Z` of that series on commit sha.
+// The alias itself is returned when it is not an alias or no listed tag
+// matches, so that the version comment stays what the user wrote.
+func preciseTag(alias, sha string, tags []remoteTag) string {
+	series, ok := parseVersion(alias)
+	if !ok || len(series.nums) == 3 {
+		return alias
+	}
+	best, bestV := alias, version{}
+	for _, t := range tags {
+		v, ok := parseVersion(t.name)
+		if !ok || t.sha != sha || len(v.nums) != 3 || v.prefix != series.prefix || !inSeries(v, series) {
+			continue
+		}
+		if best == alias || bestV.less(v) {
+			best, bestV = t.name, v
+		}
+	}
+	return best
+}
+
+// inSeries reports whether v belongs to the series s (v4.2.2 to v4 or v4.2).
+func inSeries(v, s version) bool {
+	for i, n := range s.nums {
+		if v.nums[i] != n {
+			return false
+		}
+	}
+	return true
+}
+
+// versionComment returns the tag written after a newly pinned SHA: the full
+// version behind an alias when the tag listing shows it, so that drift
+// checks compare against a release that is not meant to move. The result is
+// cached per ref; a listing that fails leaves the alias.
+func versionComment(cache *syncCache, key, ref, sha string, list func() ([]remoteTag, error)) string {
+	if list == nil || !isVersionAlias(ref) {
+		return ref
+	}
+	tag, err := cache.getOrSet("precise:"+key+"@"+ref, func() (string, error) {
+		tags, err := list()
+		if err != nil {
+			return "", err
+		}
+		return preciseTag(ref, sha, tags), nil
+	})
+	if err != nil {
+		return ref
+	}
+	return tag
+}
+
 // actionPinner pins `uses: owner/repo@tag` refs to their SHAs using a shared cache.
 // It is used by both the GitHub and Forgejo resolvers which share the same regex and
 // output format, differing only in their fetch function and error prefix.
@@ -326,6 +387,7 @@ type actionPinner struct {
 	name    string // used in error messages, e.g. "GitHub", "Forgejo"
 	cache   *syncCache
 	resolve func(repo, ref string) (string, error)
+	list    func(repo string) ([]remoteTag, error) // tags of a repository; nil: comments keep the ref
 }
 
 // A branch ref that cannot be resolved is not fatal (the branch may simply
@@ -356,7 +418,11 @@ func (ap *actionPinner) pin(content string, warns *[]string) (string, error) {
 			resolveErr = fmt.Errorf("%s: %s@%s: %w", ap.name, repoPath, ref, err)
 			return "", false
 		}
-		return fmt.Sprintf("%s%s@%s # %s", prefix, action, sha, ref), true
+		var list func() ([]remoteTag, error)
+		if ap.list != nil {
+			list = func() ([]remoteTag, error) { return ap.list(repoPath) }
+		}
+		return fmt.Sprintf("%s%s@%s # %s", prefix, action, sha, versionComment(ap.cache, repoPath, ref, sha, list)), true
 	})
 	return result, resolveErr
 }
@@ -375,6 +441,9 @@ type driftChecker struct {
 	repoPath func(ref string) string
 	// tagOf optionally extracts the tag from the version comment
 	tagOf func(ref, comment string) string
+	// moves optionally reports tags that are expected to point to new
+	// commits or digests over time (`v4`, `alpine:3`): they are not checked.
+	moves func(tag string) bool
 }
 
 // checkAll scans content for pinned refs and warns about any that have drifted.
@@ -383,6 +452,9 @@ func (d *driftChecker) checkAll(content string, warns *[]string) {
 		ref, pinnedSHA, tag := parts[1], parts[2], parts[3]
 		if d.tagOf != nil {
 			tag = d.tagOf(ref, tag)
+		}
+		if d.moves != nil && d.moves(tag) {
+			continue
 		}
 		lookupRef := ref
 		if d.repoPath != nil {

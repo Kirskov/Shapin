@@ -85,11 +85,12 @@ func (r *forgejoResolver) warnIfDrifted(content string, warns *[]string) {
 		kind:        "tag",
 		resolve:     cachedResolver(r.cache, "", r.fetchSHA),
 		repoPath:    actionRepoPath,
+		moves:       isVersionAlias,
 	}).checkAll(content, warns)
 }
 
 func (r *forgejoResolver) pinActions(content string, warns *[]string) (string, error) {
-	return (&actionPinner{name: strings.TrimSuffix(r.Name(), " Actions"), cache: r.cache, resolve: r.fetchSHA}).pin(content, warns)
+	return (&actionPinner{name: strings.TrimSuffix(r.Name(), " Actions"), cache: r.cache, resolve: r.fetchSHA, list: r.updateSource().list}).pin(content, warns)
 }
 
 // fetchSHA tries the configured host first, then falls back to data.forgejo.org

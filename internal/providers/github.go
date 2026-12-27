@@ -99,12 +99,13 @@ func (r *githubResolver) warnIfDrifted(content string, warns *[]string) {
 		kind:        "tag",
 		resolve:     cachedResolver(r.cache, "", r.fetchSHA),
 		repoPath:    actionRepoPath,
+		moves:       isVersionAlias,
 	}).checkAll(content, warns)
 }
 
 // pinActions pins floating `uses: action@tag` refs to their SHAs.
 func (r *githubResolver) pinActions(content string, warns *[]string) (string, error) {
-	return (&actionPinner{name: "GitHub", cache: r.cache, resolve: r.fetchSHA}).pin(content, warns)
+	return (&actionPinner{name: "GitHub", cache: r.cache, resolve: r.fetchSHA, list: r.updateSource().list}).pin(content, warns)
 }
 
 // fetchSHA returns the commit SHA for a ref, validated so that a malicious or

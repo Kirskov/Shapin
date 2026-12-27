@@ -129,7 +129,8 @@ func TestPatternResolverWarnings(t *testing.T) {
 		{"B=node", adviceNoTag},
 		{"C=node:missing", "HTTP 404"},
 		{"D=team/App:1.0", "is not an image reference"}, // uppercase path
-		{"E=node:20@" + staleDigest, "has drifted"},
+		{"E=node:20.11.1@" + staleDigest, "has drifted"},
+		{"M=node:20@" + staleDigest, ""}, // series tag: rebuilt on every 20.x release
 		{"F=Bad_Name:1.0", "is not an image reference"},
 		{"L=node:-bad", "is not an image reference"},
 		{"G=${BASE_IMAGE}", ""},                  // variable: skipped silently

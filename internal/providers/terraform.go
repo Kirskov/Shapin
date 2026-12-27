@@ -125,7 +125,10 @@ func (r *terraformResolver) pinSources(content string, warns *[]string) string {
 			return "", false
 		}
 		pinned := source[:src.refStart] + sha + source[src.refEnd:]
-		return prefix + pinned + quote + refComment(src.ref, rest) + rest, true
+		tag := versionComment(r.cache, "module:"+src.repoURL, src.ref, sha, func() ([]remoteTag, error) {
+			return r.terraformTags(src.repoURL)
+		})
+		return prefix + pinned + quote + refComment(tag, rest) + rest, true
 	})
 }
 
@@ -150,7 +153,7 @@ func (r *terraformResolver) warnIfDrifted(content string, warns *[]string) {
 		if tag == "" {
 			tag = parts[3]
 		}
-		if !ok || !shaRegex.MatchString(src.ref) {
+		if !ok || !shaRegex.MatchString(src.ref) || isVersionAlias(tag) {
 			continue
 		}
 		current, err := r.resolveRef(src.repoURL, tag)

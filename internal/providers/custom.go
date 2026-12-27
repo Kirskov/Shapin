@@ -187,6 +187,9 @@ func (r *patternResolver) pinRef(ref string, warns *[]string) string {
 		return ref
 	}
 
+	if isPinned && isImageVersionAlias(tag) {
+		return ref // rebuilt on every release of the series: no drift check
+	}
 	digest, err := r.docker.cachedDigest(name, tag)
 	if err != nil {
 		*warns = append(*warns, fmt.Sprintf("docker image %s:%s: %v", name, tag, err))
