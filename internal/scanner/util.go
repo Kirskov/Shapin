@@ -26,15 +26,26 @@ func assertWithinRoot(path, root string) error {
 	return nil
 }
 
-// resolvePath returns the absolute form of p with symlinks evaluated. If the
-// path does not exist (EvalSymlinks fails), the cleaned absolute path is used.
+// resolvePath returns the absolute form of p with symlinks evaluated. When p
+// does not exist, its closest existing parent is evaluated and the rest is
+// appended: EvalSymlinks also rewrites the parent (a symlink, /var to
+// /private/var on macOS, a Windows short name such as RUNNER~1), and the
+// result must compare with an evaluated root.
 func resolvePath(p string) (string, error) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return "", err
 	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		return resolved, nil
+	rest := ""
+	for dir := abs; ; {
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(resolved, rest), nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return abs, nil
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
 	}
-	return abs, nil
 }

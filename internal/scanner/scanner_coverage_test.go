@@ -33,6 +33,34 @@ func TestAssertWithinRoot(t *testing.T) {
 	}
 }
 
+// A path that does not exist yet is compared through its closest existing
+// parent, which is evaluated like the root: a root reached through a symlink
+// (or /var on macOS, a short name on Windows) must not make it escape.
+func TestAssertWithinRootMissingPathThroughSymlink(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "root")
+	other := filepath.Join(base, "other")
+	for _, d := range []string{root, other} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skipf("symlinks not available: %v", err)
+	}
+	if err := assertWithinRoot(filepath.Join(link, "sub", "new.yml"), root); err != nil {
+		t.Errorf("missing path under a link to the root: %v", err)
+	}
+	escape := filepath.Join(root, "out")
+	if err := os.Symlink(other, escape); err != nil {
+		t.Fatal(err)
+	}
+	if err := assertWithinRoot(filepath.Join(escape, "sub", "new.yml"), root); err == nil {
+		t.Error("missing path under a link that leaves the root must escape")
+	}
+}
+
 // ── nothingToDoMessage ────────────────────────────────────────────────────────
 
 // With one kind of pinning disabled, the summary of what was found is kept

@@ -60,7 +60,20 @@ ok  github.com/Kirskov/Shapin/cmd/shapin          0.01s
 
 ### In CI
 
-Tests run automatically on every push to `main` and every pull request via the `test` job in `.github/workflows/ci.yml`. Results are visible in the GitHub Actions tab. All checks must pass before a PR can be merged.
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+
+| Job | What it checks |
+|---|---|
+| Test | `go test -race` on Linux, with a coverage floor of 80% |
+| Test (windows-2025), Test (macos-15) | `go test` on the other platforms releases ship binaries for |
+| Lint | `gofmt -l`, `go vet`, and that `go mod tidy` changes nothing |
+| Build release targets | The five targets of a release still compile |
+| Docker image (build and run) | The `Dockerfile` builds, and the image passes the smoke test below |
+| Pinning, CodeQL, gosec, Syft + Grype | Every ref of the repository is pinned; static analysis; known vulnerabilities |
+
+The smoke test, `.github/scripts/smoke.sh`, runs Shapin the way a user would: `--version` prints the expected version, and `--check` passes on a pinned tree and exits `1` on an unpinned one. A release runs it on each binary, on its own platform, and on the Docker image before it is pushed: nothing is published that was not run.
+
+Results are visible in the GitHub Actions tab. All checks must pass before a PR can be merged.
 
 ## Making changes
 
@@ -104,7 +117,7 @@ Requirements:
 - PRs must target the `main` branch
 - Each PR should address a single concern — split unrelated changes
 - The PR description must explain what changed and why
-- All CI checks (tests, CodeQL, gosec) must pass before review
+- All CI checks (see [In CI](#in-ci)) must pass before review
 
 ## Commit style
 
