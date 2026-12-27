@@ -86,6 +86,40 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  smoke:
+    name: Smoke test (${{ matrix.target }})
+    needs: build
+    # Each release binary, after UPX, run on its own platform before it is
+    # published.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: linux-amd64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: macos-15-intel, target: darwin-amd64 }
+          - { os: macos-15, target: darwin-arm64 }
+          - { os: windows-2025, target: windows-amd64.exe }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: dist/
+
+      - name: Run
+        shell: bash
+        env:
+          BIN: dist/shapin-${{ github.ref_name }}-${{ matrix.target }}
+        run: |
+          chmod +x "$BIN"
+          .github/scripts/smoke.sh "$GITHUB_REF_NAME" "$BIN"
+
   slsa:
     name: SLSA L3 Provenance
     needs: build
@@ -105,7 +139,7 @@ jobs:
   release:
     name: Create GitHub Release
     runs-on: ubuntu-24.04
-    needs: [build, slsa]
+    needs: [build, smoke, slsa]
     permissions:
       contents: write
       id-token: write
@@ -195,6 +229,24 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Built for the runner's platform and run before anything is pushed.
+      - name: Build for the smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: shapin:smoke
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ github.event.head_commit.timestamp }}
+
+      - name: Smoke test
+        env:
+          SHAPIN_IMAGE: shapin:smoke
+        run: .github/scripts/smoke.sh "$GITHUB_REF_NAME"
 
       - name: Build and push
         id: build
