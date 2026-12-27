@@ -12,12 +12,12 @@ Each file mixes these kinds of entries:
 
 | File | Provider |
 |---|---|
-| `.github/workflows/ci.yml` | GitHub Actions: actions, sub-directory action, reusable workflow, container and service images |
+| `.github/workflows/ci.yml` | GitHub Actions: actions (quoted and flow style), sub-directory action, reusable workflow, `docker://` action, container (both forms) and service images |
 | `.github/actions/setup/action.yml` | GitHub composite action |
 | `.github/actions/docker-build/action.yml` | GitHub Docker action: `image: Dockerfile` is a path, left as is |
 | `.forgejo/workflows/ci.yml` | Forgejo Actions (fallback to code.forgejo.org) |
 | `.gitea/workflows/ci.yml`, `.gitea/actions/setup/action.yml` | Gitea Actions (resolved on github.com, or on `--gitea-actions-url`) |
-| `.gitlab-ci.yml` | GitLab CI: components, `$CI_SERVER_FQDN`, version inputs, `image: name:`, services, Dependency Proxy, `name:` keys that are not images, an anchored `image: *alias` |
+| `.gitlab-ci.yml` | GitLab CI: components (one quoted), `$CI_SERVER_FQDN`, version inputs, `image: name:` (block and flow mapping), services, Dependency Proxy, `name:` keys that are not images, an anchored `image: *alias` |
 | `.gitlab/ci/plan.yml` | GitLab `spec: inputs:` default |
 | `.circleci/config.yml` | CircleCI |
 | `bitbucket-pipelines.yml` | Bitbucket Pipelines |

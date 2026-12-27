@@ -36,6 +36,10 @@ Pins `uses: owner/repo@tag` refs to their commit SHA. Works anonymously, but `--
 
 **Pinned images.** A pinned image whose tag now points to another digest was rebuilt, usually on new base layers. The pinned digest still works, so Shapin prints a notice, not a warning, and `--check` passes. Image tags with no number or a single one (`alpine`, `node:20`) are not looked up. This applies to `image:` keys, GitLab `name:` keys and `services:` items, Dockerfiles and custom patterns. `--update` moves YAML images and Dockerfile `FROM` lines to the new digest (see [What is updated](updates.md#what-is-updated)).
 
+**Other forms.** Quoted refs (`uses: "actions/checkout@v4"`) are pinned and keep their quotes. Images are pinned in the short form of a job container (`container: node:20`) and in Docker Hub actions (`uses: docker://alpine:3.20` → `uses: docker://alpine@sha256:… # alpine:3.20`), like `image:` keys; with no tag they are reported, as they follow `latest`.
+
+**Flow style.** A YAML comment runs to the end of the line, so when the line goes on after the ref, the version comment is written at the end of it: `- { uses: actions/checkout@v4.2.2, with: { fetch-depth: 0 } }` becomes `- { uses: actions/checkout@abc1234..., with: { fetch-depth: 0 } } # v4.2.2`. The same applies to components, `image:` and `name:` keys in every YAML provider.
+
 `slsa-framework/slsa-github-generator` is intentionally left on its tag: it must be referenced as `@vX.Y.Z` and fails when pinned to a SHA (OpenSSF Scorecard exempts it for the same reason).
 
 **Branch ref warning:**
@@ -49,7 +53,7 @@ Scans `.gitlab-ci.yml`, `.gitlab-ci.yaml`, `.gitlab-ci-*.yml`, and any `.yml`/`.
 
 ### Component refs
 
-Component refs (`component: path@tag`) are pinned to their commit SHA using the GitLab tags API — no token required for public components.
+Component refs (`component: path@tag`, quoted or not) are pinned to their commit SHA using the GitLab tags API — no token required for public components.
 
 ```yaml
 include:
