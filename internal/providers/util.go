@@ -388,6 +388,7 @@ type actionPinner struct {
 	cache   *syncCache
 	resolve func(repo, ref string) (string, error)
 	list    func(repo string) ([]remoteTag, error) // tags of a repository; nil: comments keep the ref
+	aliases bool                                   // report refs left on a tag that moves
 }
 
 // A branch ref that cannot be resolved is not fatal (the branch may simply
@@ -422,7 +423,11 @@ func (ap *actionPinner) pin(content string, warns *[]string) (string, error) {
 		if ap.list != nil {
 			list = func() ([]remoteTag, error) { return ap.list(repoPath) }
 		}
-		return fmt.Sprintf("%s%s@%s # %s", prefix, action, sha, versionComment(ap.cache, repoPath, ref, sha, list)), true
+		comment := versionComment(ap.cache, repoPath, ref, sha, list)
+		if ap.aliases && isGitAlias(comment) {
+			warnAlias(warns, repoPath+"@"+ref, "")
+		}
+		return fmt.Sprintf("%s%s@%s # %s", prefix, action, sha, comment), true
 	})
 	return result, resolveErr
 }
@@ -444,6 +449,11 @@ type driftChecker struct {
 	// moves optionally reports tags that are expected to point to new
 	// commits or digests over time (`v4`, `alpine:3`): they are not checked.
 	moves func(tag string) bool
+	// visit, if set, is called for every pinned ref (alias reports).
+	visit func(ref, tag, pinned string)
+	// rebuilt reports a changed image digest as a notice, not a warning:
+	// image tags are rebuilt under the same name.
+	rebuilt bool
 }
 
 // checkAll scans content for pinned refs and warns about any that have drifted.
@@ -452,6 +462,9 @@ func (d *driftChecker) checkAll(content string, warns *[]string) {
 		ref, pinnedSHA, tag := parts[1], parts[2], parts[3]
 		if d.tagOf != nil {
 			tag = d.tagOf(ref, tag)
+		}
+		if d.visit != nil {
+			d.visit(ref, tag, pinnedSHA)
 		}
 		if d.moves != nil && d.moves(tag) {
 			continue
@@ -464,7 +477,11 @@ func (d *driftChecker) checkAll(content string, warns *[]string) {
 		if err != nil {
 			continue
 		}
-		if currentSHA != pinnedSHA {
+		switch {
+		case currentSHA == pinnedSHA:
+		case d.rebuilt:
+			noteRebuilt(ref, tag, pinnedSHA, currentSHA)
+		default:
 			warnDrift(d.kind, ref, tag, pinnedSHA, currentSHA, warns)
 		}
 	}

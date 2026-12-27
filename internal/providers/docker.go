@@ -35,14 +35,20 @@ var dockerServiceRegex = regexp.MustCompile(patternGLService)
 // dockerPinnedRegex matches already-pinned `image: name@sha256:digest # tag`.
 var dockerPinnedRegex = regexp.MustCompile(patternDockerPinned)
 
+// gitlabPinnedNameRegex matches the pinned images of GitLab that are not on
+// an `image:` key: `services:` list items and `name:` keys.
+var gitlabPinnedNameRegex = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+(?:name:[ \t]+)?|name:[ \t]+)['"]?(` +
+	patternImageName + `)@(sha256:[0-9a-f]+)['"]?[ \t]+#[ \t]+(\S+)`)
+
 // dockerResolver resolves image tags to digests. Registry access is
 // anonymous unless registry credentials were provided (--registry-auth); see
 // registry_auth.go for the rules on where credentials may be sent.
 type dockerResolver struct {
-	client *http.Client
-	cache  syncCache
-	creds  *RegistryCredentials // nil: anonymous access only
-	update *UpdatePolicy        // nil: updates disabled
+	client  *http.Client
+	cache   syncCache
+	creds   *RegistryCredentials // nil: anonymous access only
+	update  *UpdatePolicy        // nil: updates disabled
+	aliases bool                 // report images on tags that move (--fail-on-alias)
 }
 
 // registryAuth carries the credentials available for one registry.
@@ -200,8 +206,13 @@ func (d *dockerResolver) pinImageRefsWhere(re *regexp.Regexp, content string, wa
 // warnIfDrifted checks already-pinned image digests and warns if the tag now
 // resolves to a different digest. The file is never modified.
 func (d *dockerResolver) warnIfDrifted(content string, warns *[]string) {
+	d.warnIfDriftedWhere(dockerPinnedRegex, content, warns)
+}
+
+// warnIfDriftedWhere is warnIfDrifted on the pinned images matched by re.
+func (d *dockerResolver) warnIfDriftedWhere(re *regexp.Regexp, content string, warns *[]string) {
 	(&driftChecker{
-		pinnedRegex: dockerPinnedRegex,
+		pinnedRegex: re,
 		kind:        "image",
 		resolve:     d.cachedDigest,
 		// The version comment names the image too (`# node:22`): only the
@@ -210,16 +221,18 @@ func (d *dockerResolver) warnIfDrifted(content string, warns *[]string) {
 			tag, _ := strings.CutPrefix(comment, image+":")
 			return tag
 		},
-		moves: isImageVersionAlias,
+		moves:   isImageAlias,
+		visit:   func(image, tag, _ string) { d.reportImageAlias(image, tag, warns) },
+		rebuilt: true,
 	}).checkAll(content, warns)
 }
 
-// isImageVersionAlias reports whether an image tag names a release series
-// (`3`, `20-alpine`, `1.27`) rather than one release: it is rebuilt on every
-// release of the series, so its digest is expected to change.
-func isImageVersionAlias(tag string) bool {
-	v, ok := parseImageVersion(tag)
-	return ok && len(v.nums) < 3
+// isImageAlias reports whether an image tag surely moves to new builds of
+// new releases (`3`, `20-alpine`, `lts-slim`): a changed digest is expected
+// and not even worth a notice.
+func isImageAlias(tag string) bool {
+	alias, _ := imageAlias(tag)
+	return alias
 }
 
 func (d *dockerResolver) pinImageParts(match string, parts []string, warns *[]string) string {
@@ -263,6 +276,7 @@ func (d *dockerResolver) pinImageParts(match string, parts []string, warns *[]st
 	if isProxy {
 		outputImage = proxyVar + strippedImage
 	}
+	d.reportImageAlias(strippedImage, tag, warns)
 	return fmt.Sprintf("%s%s@%s%s # %s:%s", prefix, outputImage, digest, suffix, strippedImage, tag)
 }
 
@@ -308,29 +322,9 @@ var errNoDigest = errors.New("no " + dockerContentDigest + " header in response"
 // manifestDigest requests the manifest with the given method and returns the
 // Docker-Content-Digest header.
 func (d *dockerResolver) manifestDigest(method, manifestURL, token string, auth registryAuth) (string, error) {
-	authz := ""
-	if token != "" {
-		authz = bearerPrefix + token
-	}
-	resp, err := d.getManifest(method, manifestURL, authz, auth)
+	resp, withheldFrom, err := d.manifestResponse(method, manifestURL, token, auth)
 	if err != nil {
 		return "", err
-	}
-	// The pre-guessed token endpoint may not exist for this registry: follow the
-	// standard Www-Authenticate challenge once and retry.
-	withheldFrom := ""
-	if resp.StatusCode == http.StatusUnauthorized {
-		challenge := resp.Header.Get("Www-Authenticate")
-		if err := resp.Body.Close(); err != nil {
-			return "", fmt.Errorf("closing response body: %w", err)
-		}
-		authz, withheldFrom, err = d.answerChallenge(challenge, auth)
-		if err != nil {
-			return "", fmt.Errorf("auth: %w", err)
-		}
-		if resp, err = d.getManifest(method, manifestURL, authz, auth); err != nil {
-			return "", err
-		}
 	}
 	defer resp.Body.Close()
 
@@ -355,6 +349,35 @@ func (d *dockerResolver) manifestDigest(method, manifestURL, token string, auth 
 		return "", fmt.Errorf("registry returned an invalid digest %s", quoteUntrusted(digest))
 	}
 	return digest, nil
+}
+
+// manifestResponse requests a manifest with the registry token, following
+// the registry's Www-Authenticate challenge once when the pre-guessed token
+// endpoint does not apply. withheldFrom names the token service that
+// credentials were not sent to, if any, to explain a later failure.
+func (d *dockerResolver) manifestResponse(method, manifestURL, token string, auth registryAuth) (resp *http.Response, withheldFrom string, err error) {
+	authz := ""
+	if token != "" {
+		authz = bearerPrefix + token
+	}
+	resp, err = d.getManifest(method, manifestURL, authz, auth)
+	if err != nil {
+		return nil, "", err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		challenge := resp.Header.Get("Www-Authenticate")
+		if err := resp.Body.Close(); err != nil {
+			return nil, "", fmt.Errorf("closing response body: %w", err)
+		}
+		authz, withheldFrom, err = d.answerChallenge(challenge, auth)
+		if err != nil {
+			return nil, "", fmt.Errorf("auth: %w", err)
+		}
+		if resp, err = d.getManifest(method, manifestURL, authz, auth); err != nil {
+			return nil, "", err
+		}
+	}
+	return resp, withheldFrom, nil
 }
 
 // manifestAccept lists the manifest media types we accept. Index / manifest

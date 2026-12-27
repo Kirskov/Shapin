@@ -22,11 +22,12 @@ var githubActionRegex = regexp.MustCompile(patternGHAction)
 var githubPinnedRegex = regexp.MustCompile(patternGHPinned)
 
 type githubResolver struct {
-	token  string
-	client *http.Client
-	cache  *syncCache
-	docker *dockerResolver
-	update *UpdatePolicy // nil: updates disabled
+	token   string
+	client  *http.Client
+	cache   *syncCache
+	docker  *dockerResolver
+	update  *UpdatePolicy // nil: updates disabled
+	aliases bool          // report refs on tags that move (--fail-on-alias)
 
 	// Set when the resolver serves another CI system whose actions come from
 	// github.com (Gitea Actions): provider name and file matcher.
@@ -99,13 +100,14 @@ func (r *githubResolver) warnIfDrifted(content string, warns *[]string) {
 		kind:        "tag",
 		resolve:     cachedResolver(r.cache, "", r.fetchSHA),
 		repoPath:    actionRepoPath,
-		moves:       isVersionAlias,
+		moves:       isGitAlias,
+		visit:       gitAliasReporter(&r.aliases, r.cache, "", actionRepoPath, r.updateSource().list, warns),
 	}).checkAll(content, warns)
 }
 
 // pinActions pins floating `uses: action@tag` refs to their SHAs.
 func (r *githubResolver) pinActions(content string, warns *[]string) (string, error) {
-	return (&actionPinner{name: "GitHub", cache: r.cache, resolve: r.fetchSHA, list: r.updateSource().list}).pin(content, warns)
+	return (&actionPinner{name: "GitHub", cache: r.cache, resolve: r.fetchSHA, list: r.updateSource().list, aliases: r.aliases}).pin(content, warns)
 }
 
 // fetchSHA returns the commit SHA for a ref, validated so that a malicious or

@@ -20,6 +20,7 @@ const (
 	Update             = "update"
 	UpdateCooldownDays = "update-cooldown-days"
 	FailOnUpdate       = "fail-on-update"
+	FailOnAlias        = "fail-on-alias"
 	UpdateIgnore       = "update-ignore"
 	Verbose            = "verbose"
 	RegistryAuth       = "registry-auth"

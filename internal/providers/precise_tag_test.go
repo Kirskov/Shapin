@@ -24,13 +24,24 @@ func TestIsVersionAlias(t *testing.T) {
 	}
 }
 
-func TestIsImageVersionAlias(t *testing.T) {
-	for tag, want := range map[string]bool{
-		"3": true, "20": true, "20-alpine": true, "1.27": true, "1.27-bookworm": true,
-		"1.27.4": false, "1.27.4-alpine": false, "latest": false, "bookworm": false, "20-rc1": false,
-	} {
-		if got := isImageVersionAlias(tag); got != want {
-			t.Errorf("isImageVersionAlias(%q) = %v, want %v", tag, got, want)
+func TestImageAlias(t *testing.T) {
+	cases := []struct {
+		tag          string
+		alias, maybe bool
+	}{
+		{"3", true, false}, {"20-alpine", true, false}, {"alpine", true, false}, {"lts-alpine", true, false},
+		{"slim", true, false}, {"bookworm", true, false}, {"20-alpine3.20", true, false}, {"alpine3.20", true, false},
+		{"1.27", false, true}, {"16.4", false, true}, {"3.12-slim-bookworm", false, true},
+		{"1.27.4", false, false}, {"1.27.4-alpine", false, false}, {"latest", false, false},
+		{"sha-1a2b3c", false, false}, {"bookworm-20240110", false, false}, {"20-rc1", false, false},
+	}
+	for _, c := range cases {
+		alias, maybe := imageAlias(c.tag)
+		if alias != c.alias || maybe != c.maybe {
+			t.Errorf("imageAlias(%q) = (%v, %v), want (%v, %v)", c.tag, alias, maybe, c.alias, c.maybe)
+		}
+		if isImageAlias(c.tag) != c.alias {
+			t.Errorf("isImageAlias(%q) = %v, want %v", c.tag, !c.alias, c.alias)
 		}
 	}
 }
@@ -146,20 +157,28 @@ func TestDriftIgnoresSeriesTags(t *testing.T) {
 
 func TestImageDriftIgnoresSeriesTags(t *testing.T) {
 	r := NewComposeResolver()
-	r.setClient(&http.Client{Transport: fakeRegistry(t, []string{"1.2", "1.2.0"})})
+	r.setClient(&http.Client{Transport: fakeRegistry(t, []string{"1", "1.2", "1.2.0"})})
+	notes := captureNotices(t)
+	// An image tag that points to a new digest was rebuilt (base image
+	// updates): the old pin stays valid, so it is a notice, never a warning.
+	// Tags that move to new releases (1, alpine) are not even looked up.
 	cases := []struct {
-		tag   string
-		drift bool
+		tag    string
+		notice bool
 	}{
-		{"1.2", false},  // series tag, rebuilt on every 1.2.x release
-		{"1.2.0", true}, // release tag
+		{"1", false},
+		{"1.2", true},
+		{"1.2.0", true},
 	}
 	for _, c := range cases {
+		notes.Reset()
 		in := "services:\n  a:\n    image: reg.example/app@" + imageDigest("old") + " # reg.example/app:" + c.tag + "\n"
 		_, warns, _ := r.Resolve(in, true, true)
-		got := strings.Contains(strings.Join(warns, "\n"), "has drifted")
-		if got != c.drift {
-			t.Errorf("%s: drift reported = %v, want %v (warnings %v)", c.tag, got, c.drift, warns)
+		if len(warns) != 0 {
+			t.Errorf("%s: no warning expected, got %v", c.tag, warns)
+		}
+		if got := strings.Contains(notes.String(), "reg.example/app:"+c.tag+" was rebuilt"); got != c.notice {
+			t.Errorf("%s: notice = %v, want %v (%q)", c.tag, got, c.notice, notes.String())
 		}
 	}
 }

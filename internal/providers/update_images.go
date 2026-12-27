@@ -94,7 +94,21 @@ func (d *dockerResolver) updateMatches(content string, re *regexp.Regexp, spans 
 		}
 		tag := content[s.tag[0]:s.tag[1]]
 		next, ok := d.update.next(src, s.name, tag, warns)
-		if !ok || next.name == tag {
+		if !ok {
+			// No newer release allowed: the tag itself may have been
+			// rebuilt (base image fixes). Release dates are unknown for
+			// images, so a cooldown leaves it alone.
+			pinned := content[s.digest[0]:s.digest[1]]
+			if d.update.ignored(s.name) || d.update.cooldown > 0 {
+				continue
+			}
+			current, err := d.cachedDigest(s.name, tag)
+			if err != nil || current == pinned {
+				continue
+			}
+			next = remoteTag{name: tag, sha: current}
+		}
+		if next.name == tag && next.sha == content[s.digest[0]:s.digest[1]] {
 			continue
 		}
 		edits := []struct {

@@ -175,9 +175,15 @@ func TestYAMLImageDrift(t *testing.T) {
 	r := NewComposeResolver()
 	r.setClient(&http.Client{Transport: fakeRegistry(t, []string{"1.2.0", "1.3.0"})})
 	in := "services:\n  a:\n    image: reg.example/app@" + imageDigest("old") + " # reg.example/app:1.2.0\n"
+	notes := captureNotices(t)
 	_, warns, _ := r.Resolve(in, true, true)
-	if len(warns) != 1 || !strings.Contains(warns[0], "reg.example/app@1.2.0 has drifted") ||
-		!strings.Contains(warns[0], imageDigest("1.2.0")) {
-		t.Fatalf("expected a drift warning for reg.example/app 1.2.0, got %v", warns)
+	if len(warns) != 0 || !strings.Contains(notes.String(), "reg.example/app:1.2.0 was rebuilt") ||
+		!strings.Contains(notes.String(), shortDigest(imageDigest("1.2.0"))) {
+		t.Fatalf("expected a rebuilt notice for reg.example/app:1.2.0, got %v %q", warns, notes.String())
+	}
+	notes.Reset()
+	up := "services:\n  a:\n    image: reg.example/app@" + imageDigest("1.2.0") + " # reg.example/app:1.2.0\n"
+	if _, warns, _ = r.Resolve(up, true, true); len(warns) != 0 || notes.Len() != 0 {
+		t.Fatalf("up to date pin: expected silence, got %v %q", warns, notes.String())
 	}
 }

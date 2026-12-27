@@ -49,7 +49,8 @@ func (r *dockerfileResolver) warnIfDrifted(content string, warns *[]string) {
 	// generic driftChecker convention — so we handle it inline.
 	for _, parts := range dockerfileFromPinned.FindAllStringSubmatch(content, -1) {
 		image, tag, pinnedSHA := parts[1], parts[2], parts[3]
-		if isImageVersionAlias(tag) {
+		r.docker.reportImageAlias(image, tag, warns)
+		if isImageAlias(tag) {
 			continue // rebuilt on every release of the series
 		}
 		currentSHA, err := r.docker.cachedDigest(image, tag)
@@ -57,7 +58,7 @@ func (r *dockerfileResolver) warnIfDrifted(content string, warns *[]string) {
 			continue
 		}
 		if currentSHA != pinnedSHA {
-			warnDrift("image", image, tag, pinnedSHA, currentSHA, warns)
+			noteRebuilt(image, tag, pinnedSHA, currentSHA)
 		}
 	}
 }
@@ -87,6 +88,7 @@ func (r *dockerfileResolver) pinFrom(content string, warns *[]string) string {
 		// trailing is either " " (before AS alias) or "\n" (end of line).
 		// Preserve it exactly so the remainder of the line (e.g. "AS builder") stays intact.
 		// The image:tag comment goes on the line above to keep the FROM line valid.
+		r.docker.reportImageAlias(image, tag, warns)
 		eol := "\n"
 		if strings.HasSuffix(trailing, "\r\n") {
 			eol = "\r\n" // keep CRLF files consistent
@@ -220,7 +222,8 @@ func (r *dockerfileResolver) pinArgValue(name, image, value string, warns *[]str
 		warnLatest(warns, "Dockerfile ARG "+name+"="+value)
 		return "", false
 	}
-	if pinned != "" && isImageVersionAlias(tag) {
+	r.docker.reportImageAlias(image, tag, warns)
+	if pinned != "" && isImageAlias(tag) {
 		return "", false // rebuilt on every release of the series: no drift check
 	}
 	digest, err := r.docker.cachedDigest(image, tag)
@@ -230,7 +233,7 @@ func (r *dockerfileResolver) pinArgValue(name, image, value string, warns *[]str
 	}
 	if pinned != "" {
 		if pinned != digest {
-			warnDrift("image", image, tag, pinned, digest, warns)
+			noteRebuilt(image, tag, pinned, digest)
 		}
 		return "", false
 	}

@@ -32,6 +32,7 @@ type ConfigFile struct {
 	UpdateCooldownDays *int              `json:"update-cooldown-days"`
 	UpdateIgnore       []string          `json:"update-ignore"`
 	FailOnUpdate       *bool             `json:"fail-on-update"`
+	FailOnAlias        *bool             `json:"fail-on-alias"`
 	GitHubToken        *string           `json:"github-token"`
 	GitLabToken        *string           `json:"gitlab-token"`
 	ForgejoToken       *string           `json:"forgejo-token"`
@@ -137,6 +138,7 @@ func (f *ConfigFile) ApplyTo(cfg *Config, set map[string]bool) {
 	applyBool(f.Verbose, &cfg.Verbose, set[options.Verbose])
 	applyString(f.Update, &cfg.Update, set[options.Update])
 	applyBool(f.FailOnUpdate, &cfg.FailOnUpdate, set[options.FailOnUpdate])
+	applyBool(f.FailOnAlias, &cfg.FailOnAlias, set[options.FailOnAlias])
 	if f.UpdateCooldownDays != nil && !set[options.UpdateCooldownDays] {
 		cfg.UpdateCooldownDays = *f.UpdateCooldownDays
 	}

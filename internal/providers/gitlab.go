@@ -46,6 +46,7 @@ type gitlabResolver struct {
 	cache       *syncCache
 	docker      *dockerResolver
 	update      *UpdatePolicy     // nil: updates disabled
+	aliases     bool              // report refs on tags that move (--fail-on-alias)
 	tagMappings map[string]string // stem → image, merges builtins + user overrides
 }
 
@@ -491,6 +492,9 @@ func (r *gitlabResolver) pinComponents(content string, warns *[]string) (string,
 		comment := versionComment(r.cache, "component:"+resolved, ref, sha, func() ([]remoteTag, error) {
 			return r.updateSource().list(resolved)
 		})
+		if r.aliases && isGitAlias(comment) {
+			warnAlias(warns, component+"@"+ref, "")
+		}
 		return fmt.Sprintf("%s%s@%s # %s", prefix, component, sha, comment), true
 	})
 	return result, resolveErr
@@ -503,7 +507,8 @@ func (r *gitlabResolver) warnIfDrifted(content string, warns *[]string) {
 		kind:        "ref",
 		resolve:     cachedResolver(r.cache, "component:", r.fetchComponentSHA),
 		repoPath:    r.resolveHostVar, // $CI_SERVER_FQDN/… → gitlab.com/…
-		moves:       isVersionAlias,
+		moves:       isGitAlias,
+		visit:       gitAliasReporter(&r.aliases, r.cache, "component", r.resolveHostVar, r.updateSource().list, warns),
 	}).checkAll(content, warns)
 }
 
@@ -608,6 +613,7 @@ func (r *gitlabResolver) Resolve(content string, pinActions, pinImages bool) (st
 	var warns []string
 	result := content
 	if pinImages {
+		r.docker.warnIfDriftedWhere(gitlabPinnedNameRegex, result, &warns)
 		result = r.docker.resolveImages(result, &warns)
 		result = r.docker.resolveImageNames(result, &warns)
 		result = r.docker.resolveServices(result, &warns)

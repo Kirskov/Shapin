@@ -14,12 +14,13 @@ const (
 )
 
 type forgejoResolver struct {
-	host   string
-	token  string
-	client *http.Client
-	cache  *syncCache
-	docker *dockerResolver
-	update *UpdatePolicy // nil: updates disabled
+	host    string
+	token   string
+	client  *http.Client
+	cache   *syncCache
+	docker  *dockerResolver
+	update  *UpdatePolicy // nil: updates disabled
+	aliases bool          // report refs on tags that move (--fail-on-alias)
 
 	// Set when the resolver serves Gitea Actions on a Gitea/Forgejo
 	// instance: provider name, file matcher, and no code.forgejo.org
@@ -85,12 +86,13 @@ func (r *forgejoResolver) warnIfDrifted(content string, warns *[]string) {
 		kind:        "tag",
 		resolve:     cachedResolver(r.cache, "", r.fetchSHA),
 		repoPath:    actionRepoPath,
-		moves:       isVersionAlias,
+		moves:       isGitAlias,
+		visit:       gitAliasReporter(&r.aliases, r.cache, "", actionRepoPath, r.updateSource().list, warns),
 	}).checkAll(content, warns)
 }
 
 func (r *forgejoResolver) pinActions(content string, warns *[]string) (string, error) {
-	return (&actionPinner{name: strings.TrimSuffix(r.Name(), " Actions"), cache: r.cache, resolve: r.fetchSHA, list: r.updateSource().list}).pin(content, warns)
+	return (&actionPinner{name: strings.TrimSuffix(r.Name(), " Actions"), cache: r.cache, resolve: r.fetchSHA, list: r.updateSource().list, aliases: r.aliases}).pin(content, warns)
 }
 
 // fetchSHA tries the configured host first, then falls back to data.forgejo.org
