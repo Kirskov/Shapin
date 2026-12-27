@@ -187,6 +187,10 @@ func (r *patternResolver) pinRef(ref string, warns *[]string) string {
 		return ref
 	}
 
+	r.docker.reportImageAlias(name, tag, warns)
+	if isPinned && isImageAlias(tag) {
+		return ref // rebuilt on every release of the series: no drift check
+	}
 	digest, err := r.docker.cachedDigest(name, tag)
 	if err != nil {
 		*warns = append(*warns, fmt.Sprintf("docker image %s:%s: %v", name, tag, err))
@@ -194,7 +198,7 @@ func (r *patternResolver) pinRef(ref string, warns *[]string) string {
 	}
 	if isPinned {
 		if pinned != digest {
-			warnDrift("image", name, tag, pinned, digest, warns)
+			noteRebuilt(name, tag, pinned, digest)
 		}
 		return ref
 	}

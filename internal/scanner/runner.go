@@ -62,6 +62,16 @@ func Run(cfg Config) error {
 	if cfg.FailOnUpdate && (!cfg.Check || updatePolicy == nil) {
 		return fmt.Errorf("--fail-on-update requires --check and --update patch, minor or major")
 	}
+	if cfg.FailOnAlias {
+		if !cfg.Check {
+			return fmt.Errorf("--fail-on-alias requires --check")
+		}
+		for _, p := range providerList {
+			if a, ok := p.(interface{ ReportAliases() }); ok {
+				a.ReportAliases()
+			}
+		}
+	}
 	if updatePolicy != nil && (!cfg.Check || cfg.FailOnUpdate) {
 		for _, p := range providerList {
 			if u, ok := p.(interface {

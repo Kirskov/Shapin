@@ -27,10 +27,14 @@ Pins `uses: owner/repo@tag` refs to their commit SHA. Works anonymously, but `--
 
 ```yaml
 - uses: actions/checkout@v4
-# → - uses: actions/checkout@abc1234... # v4
+# → - uses: actions/checkout@abc1234... # v4.2.2
 ```
 
-Already-pinned refs (`@sha # tag`) are checked for drift — a warning is printed if the tag has been moved to a different commit.
+**Version comment.** A series tag such as `v4` or `v4.2` moves to each new release of the series. The comment therefore records the release it points to (`v4.2.2`), found in the repository's tags. If no `vX.Y.Z` tag of the series points to the same commit, or the tags cannot be listed, the comment keeps the ref as written. The same applies to Forgejo and Gitea actions, GitLab components and Terraform modules.
+
+**Drift.** Already-pinned refs (`@sha # tag`) are checked for drift: a warning is printed if a release tag such as `v4.2.2` now points to a different commit. A series tag (`# v4`, `# v4.2`) is not checked, because moving is what it is for; [`--fail-on-alias`](ci.md#require-release-tags) reports it instead.
+
+**Pinned images.** A pinned image whose tag now points to another digest was rebuilt, usually on new base layers. The pinned digest still works, so Shapin prints a notice, not a warning, and `--check` passes. Image tags with no number or a single one (`alpine`, `node:20`) are not looked up. This applies to `image:` keys, GitLab `name:` keys and `services:` items, Dockerfiles and custom patterns. `--update` moves YAML images and Dockerfile `FROM` lines to the new digest (see [What is updated](updates.md#what-is-updated)).
 
 `slsa-framework/slsa-github-generator` is intentionally left on its tag: it must be referenced as `@vX.Y.Z` and fails when pinned to a SHA (OpenSSF Scorecard exempts it for the same reason).
 
@@ -230,7 +234,7 @@ Pins `uses: owner/repo@tag` refs to their commit SHA. Falls back to `code.forgej
 
 ```yaml
 - uses: actions/checkout@v1
-# → - uses: actions/checkout@abc1234... # v1
+# → - uses: actions/checkout@abc1234... # v1.2.0
 ```
 
 **Branch ref warning:**
@@ -246,7 +250,7 @@ A ref must be resolved where the runner will download the action. Gitea download
 
 ```yaml
 - uses: actions/checkout@v4
-# → - uses: actions/checkout@abc1234... # v4
+# → - uses: actions/checkout@abc1234... # v4.2.2
 ```
 
 If your instance sets `DEFAULT_ACTIONS_URL = self` (actions mirrored on the instance), pass its URL with `--gitea-actions-url`. Shapin then uses that instance's API, and `--gitea-token` (or `$GITEA_TOKEN`) is sent to that host only:
@@ -356,7 +360,7 @@ module "vpc" {
 
 Supported source forms: `git::https://…`, `git::ssh://…`, the `github.com/…` and `bitbucket.org/…` shorthands, and `git@host:path`. A `//subdir` and other query parameters (e.g. `depth=1`) are preserved. Annotated tags are resolved to the commit they point to. Single-line blocks (`module "x" { source = "…" }`) are pinned too; the ref is then recorded as `/* v5.0.0 */`, since a `#` comment would swallow the closing brace.
 
-Refs are resolved with the Git smart HTTP protocol (the same request as `git ls-remote`), so any Git host works — GitHub, GitLab, Forgejo/Codeberg, Bitbucket or a self-hosted server — without a forge API. SSH sources are looked up over HTTPS on the same host, without the SSH port; the port of an `https://` source is kept. For private repositories, `--github-token`, `--gitlab-token` and `--forgejo-token` are sent to github.com, `--gitlab-host` and `--forgejo-host` respectively, and never to any other host. Already-pinned sources are checked for drift like actions.
+Refs are resolved with the Git smart HTTP protocol (the same request as `git ls-remote`), so any Git host works — GitHub, GitLab, Forgejo/Codeberg, Bitbucket or a self-hosted server — without a forge API. SSH sources are looked up over HTTPS on the same host, without the SSH port; the port of an `https://` source is kept. For private repositories, `--github-token`, `--gitlab-token` and `--forgejo-token` are sent to github.com, `--gitlab-host` and `--forgejo-host` respectively, and never to any other host. Already-pinned sources are checked for drift like actions, and a series ref (`?ref=v1`) gets the release it points to in its comment (`# v1.3.0`).
 
 This is controlled by `--pin-refs`.
 

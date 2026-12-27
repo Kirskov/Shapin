@@ -47,7 +47,7 @@ User
    - Action refs (`uses: owner/repo@tag`) → resolved via the upstream VCS API to a commit SHA.
    - Image refs (`image: name:tag`, `FROM name:tag`) → resolved via the Docker Registry API to a content digest.
    - GitLab `spec: inputs:` defaults → the nested `default:` version is pinned and the `description:` field updated.
-   - Already-pinned refs are checked for drift and a warning is emitted if the tag has moved.
+   - Already-pinned refs are checked for drift: a Git release tag that moved is a warning, an image tag rebuilt on a new digest is a notice. Series tags are skipped, and reported with `--fail-on-alias`.
    - With an update policy (`--update`, off by default), pinned refs and images are moved to the newest tag allowed by the level, cooldown and ignore list (`update.go`, `update_sources.go`, `update_images.go`). `--check` skips this step unless `--fail-on-update` is set.
    - Some providers insert lines (e.g. the Dockerfile provider inserts a `# image:tag` comment above `FROM`).
 7. If content changed, the Scanner computes an LCS-based diff and writes the updated file (or prints the diff in dry-run mode).
@@ -103,7 +103,7 @@ Shapin's primary interface is the command-line. All options are documented in [F
 
 **Outputs:**
 - **stdout** (or `--output` file): human-readable diff (text), structured change list (JSON), or SARIF 2.1.0 report
-- **stderr**: warnings (drift, branch refs, resolution failures) — never mixed into structured output
+- **stderr**: warnings (drift, branch refs, resolution failures, aliases with `--fail-on-alias`) and notices (rebuilt images) — never mixed into structured output
 - **exit code `0`**: success (files may or may not have changed)
 - **exit code non-zero**: fatal error (unreadable file, API failure on a pinned ref)
 

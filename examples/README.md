@@ -2,11 +2,12 @@
 
 Fake CI files covering every provider. Use them to see what Shapin does, or to test a change against real registries and forges. Nothing here runs: GitHub, Forgejo and the other CI systems only read these paths at the root of a repository.
 
-Each file mixes three kinds of entries:
+Each file mixes these kinds of entries:
 
 - **unpinned refs and images**, which Shapin pins;
 - **refs and images already pinned to old versions**, which are checked for drift and moved by `--update`;
 - **cases left as is**, which are local actions, branch refs, `latest`, `FROM scratch`, `slsa-github-generator`, Terraform registry modules, orbs and pipes;
+- **aliases**, tags that move to new releases (`actions/cache … # v3`, `redis:7.2-alpine`, `golang:1.23`, `python:slim`, `node:alpine`), which pass `--check` and fail `--check --fail-on-alias`, with the release to use when Shapin can find it;
 - **refs that cannot be resolved**, which are reported (so `--check` fails), and **commented-out refs**, which are ignored.
 
 | File | Provider |
@@ -22,7 +23,7 @@ Each file mixes three kinds of entries:
 | `bitbucket-pipelines.yml` | Bitbucket Pipelines |
 | `.woodpecker.yml`, `.woodpecker/deploy.yml` | Woodpecker CI |
 | `images/app.df`, `images/debug.df` | Dockerfile: `ARG` tag, `--platform`, `AS` alias, variants, lowercase `from`, `FROM` with no tag, stage names. They are read as Dockerfiles through `custom-files`; the `.df` name keeps OpenSSF Scorecard from flagging their deliberately unpinned images |
-| `compose.yml` | Docker Compose: ghcr.io and `docker.io/…` images, an image with no tag, an image built locally |
+| `compose.yml` | Docker Compose: ghcr.io and `docker.io/…` images, an image with no tag, an image built locally, aliases (`golang:1.23`, `python:slim`, `node:alpine`) next to a two-number release (`postgres:16.1`) |
 | `terraform/main.tf` | Terraform Git module sources: `git::https`, `github.com` shorthand, `//subdir`, single-line block, https port |
 | `ci/pipeline.yml`, `Makefile` | `custom-files` and `custom-patterns` from `examples/.shapin.json` |
 
@@ -49,6 +50,9 @@ go run ../cmd/shapin --update major --update-ignore 'actions/*,postgres'
 
 # CI gate: exits 1 (unpinned refs, 'latest', branch ref)
 go run ../cmd/shapin --check
+
+# CI gate that also fails on aliases (v3, redis:7.2-alpine, python:slim)
+go run ../cmd/shapin --check --fail-on-alias
 
 # CI gate that also fails on available updates
 go run ../cmd/shapin --check --update minor --fail-on-update

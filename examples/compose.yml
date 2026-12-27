@@ -1,7 +1,13 @@
 # Shapin example — Docker Compose.
 services:
   db:
-    image: postgres:16.1
+    image: postgres:16.1                         # two numbers, but its manifest says 16.1: a release, not an alias
+  toolchain:
+    image: golang:1.23                           # two numbers, its manifest says 1.23.x: --fail-on-alias suggests that release
+  tools:
+    image: python:slim                           # no number: --fail-on-alias suggests the release in its manifest
+  front:
+    image: node:alpine                           # its manifest only says 26-alpine: --fail-on-alias asks for a release tag
   cache:
     image: "redis:7.2-alpine"
   shapin:

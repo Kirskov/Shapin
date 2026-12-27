@@ -13,7 +13,7 @@ import (
 func TestConfigFileKeysAreFlagNames(t *testing.T) {
 	flags := map[string]bool{
 		options.Path: true, options.DryRun: true, options.Check: true, options.Verbose: true,
-		options.Update: true, options.UpdateCooldownDays: true, options.UpdateIgnore: true, options.FailOnUpdate: true,
+		options.Update: true, options.UpdateCooldownDays: true, options.UpdateIgnore: true, options.FailOnUpdate: true, options.FailOnAlias: true,
 		options.GitHubToken: true, options.GitLabToken: true, options.ForgejoToken: true, options.GiteaToken: true,
 		options.PinRefs: true, options.PinImages: true, options.Exclude: true,
 	}

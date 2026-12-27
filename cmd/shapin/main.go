@@ -89,6 +89,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	update := fs.String(options.Update, providers.UpdateNone, "update pinned refs and images to newer tags, up to this level: none, patch, minor, major")
 	updateCooldown := fs.Int(options.UpdateCooldownDays, 0, "with --update: only move to tags at least this many days old (not supported for Terraform modules and images)")
 	failOnUpdate := fs.Bool(options.FailOnUpdate, false, "with --check and --update: also fail when a pinned ref or image has an allowed update")
+	failOnAlias := fs.Bool(options.FailOnAlias, false, "with --check: also fail on tags that move to new releases (v4, node:alpine), and suggest a release tag")
 	updateIgnore := fs.String(options.UpdateIgnore, "", "with --update: comma-separated dependencies never updated (e.g. 'actions/checkout,my-org/*')")
 	verbose := fs.Bool(options.Verbose, false, "text output: also list the refs that are already pinned")
 	registryAuth := fs.Bool(options.RegistryAuth, false, "use the Docker CLI credentials ($DOCKER_CONFIG or ~/.docker/config.json) for private registries; each credential is sent only to its own registry")
@@ -138,6 +139,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 		UpdateCooldownDays: *updateCooldown,
 		UpdateIgnore:       splitPatterns(*updateIgnore),
 		FailOnUpdate:       *failOnUpdate,
+		FailOnAlias:        *failOnAlias,
 		RegistryAuth:       *registryAuth, // deliberately not settable from the config file
 		Exclude:            splitPatterns(*exclude),
 		Output:             *output,

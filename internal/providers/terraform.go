@@ -49,6 +49,7 @@ type terraformResolver struct {
 	refsMu      sync.Mutex
 	refs        map[string]map[string]string // repoURL → advertised refs
 	update      *UpdatePolicy                // nil: updates disabled
+	aliases     bool                         // report refs on tags that move (--fail-on-alias)
 }
 
 // NewTerraformResolver returns a provider that pins Git module sources in
@@ -125,7 +126,13 @@ func (r *terraformResolver) pinSources(content string, warns *[]string) string {
 			return "", false
 		}
 		pinned := source[:src.refStart] + sha + source[src.refEnd:]
-		return prefix + pinned + quote + refComment(src.ref, rest) + rest, true
+		tag := versionComment(r.cache, "module:"+src.repoURL, src.ref, sha, func() ([]remoteTag, error) {
+			return r.terraformTags(src.repoURL)
+		})
+		if r.aliases && isGitAlias(tag) {
+			warnAlias(warns, terraformModuleName(src.repoURL)+"?ref="+src.ref, "")
+		}
+		return prefix + pinned + quote + refComment(tag, rest) + rest, true
 	})
 }
 
@@ -152,6 +159,18 @@ func (r *terraformResolver) warnIfDrifted(content string, warns *[]string) {
 		}
 		if !ok || !shaRegex.MatchString(src.ref) {
 			continue
+		}
+		if isGitAlias(tag) {
+			if r.aliases {
+				release := versionComment(r.cache, "module:"+src.repoURL, tag, src.ref, func() ([]remoteTag, error) {
+					return r.terraformTags(src.repoURL)
+				})
+				if release == tag {
+					release = ""
+				}
+				warnAlias(warns, terraformModuleName(src.repoURL)+"?ref="+tag, release)
+			}
+			continue // moves to new releases: not drift
 		}
 		current, err := r.resolveRef(src.repoURL, tag)
 		if err != nil {

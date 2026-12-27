@@ -79,9 +79,10 @@ func TestDockerfileBuildArgDriftAndIdempotence(t *testing.T) {
 	}
 
 	stale := "ARG GO_VERSION=1.27.4@sha256:" + strings.Repeat("0", 64) + "\nFROM golang:${GO_VERSION}\n"
+	notes := captureNotices(t)
 	got, warns, _ = r.Resolve(stale, false, true)
-	if got != stale || len(warns) != 1 || !strings.Contains(warns[0], "drifted") {
-		t.Errorf("expected a drift warning, got %q %v", got, warns)
+	if got != stale || len(warns) != 0 || !strings.Contains(notes.String(), "golang:1.27.4 was rebuilt") {
+		t.Errorf("expected a rebuilt notice and no warning, got %q %v %q", got, warns, notes.String())
 	}
 }
 

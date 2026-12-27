@@ -129,7 +129,8 @@ func TestPatternResolverWarnings(t *testing.T) {
 		{"B=node", adviceNoTag},
 		{"C=node:missing", "HTTP 404"},
 		{"D=team/App:1.0", "is not an image reference"}, // uppercase path
-		{"E=node:20@" + staleDigest, "has drifted"},
+		{"E=node:20.11.1@" + staleDigest, ""},           // rebuilt: a notice, the pin stays valid
+		{"M=node:20@" + staleDigest, ""},                // series tag: rebuilt on every 20.x release
 		{"F=Bad_Name:1.0", "is not an image reference"},
 		{"L=node:-bad", "is not an image reference"},
 		{"G=${BASE_IMAGE}", ""},                  // variable: skipped silently
@@ -138,8 +139,13 @@ func TestPatternResolverWarnings(t *testing.T) {
 		{"J=reg.local:5000/app", adviceNoTag},    // port is not a tag
 		{"K=reg.local:5000/app:2.0", "@sha256:"}, // pinned (checked below)
 	}
+	notes := captureNotices(t)
 	for _, c := range cases {
+		notes.Reset()
 		got, warns, err := r.Resolve(c.line+"\n", true, true)
+		if rebuilt := strings.Contains(notes.String(), "was rebuilt"); rebuilt != strings.HasPrefix(c.line, "E=") {
+			t.Errorf("%s: rebuilt notice = %v (%q)", c.line, rebuilt, notes.String())
+		}
 		if err != nil {
 			t.Fatalf("%s: %v", c.line, err)
 		}

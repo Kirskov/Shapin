@@ -68,3 +68,28 @@ func TestFailOnUpdate(t *testing.T) {
 		t.Errorf("checkResult message: %v", err)
 	}
 }
+
+// --fail-on-alias makes --check fail on refs pinned on a tag that moves.
+func TestFailOnAlias(t *testing.T) {
+	root := t.TempDir()
+	tf := `module "a" {
+  source = "git::https://update.invalid/org/a.git?ref=` + strings.Repeat("a", 40) + `" # v1
+}
+`
+	if err := os.WriteFile(filepath.Join(root, "main.tf"), []byte(tf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "o")
+	cfg := Config{Path: root, Check: true, DryRun: true, PinActions: true, Output: out}
+	if err := Run(cfg); err != nil {
+		t.Errorf("without --fail-on-alias a pinned series tag passes, got %v", err)
+	}
+	cfg.FailOnAlias = true
+	if err := Run(cfg); !errors.Is(err, ErrCheckFailed) {
+		t.Errorf("with --fail-on-alias a pinned series tag fails, got %v", err)
+	}
+	if err := Run(Config{Path: root, DryRun: true, PinActions: true, FailOnAlias: true, Output: out}); err == nil ||
+		!strings.Contains(err.Error(), "--fail-on-alias requires --check") {
+		t.Errorf("expected a usage error without --check, got %v", err)
+	}
+}
