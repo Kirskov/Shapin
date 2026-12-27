@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,6 +13,9 @@ import (
 func buildBinary(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "shapin")
+	if runtime.GOOS == "windows" {
+		bin += ".exe" // Windows only runs files with an executable extension
+	}
 	cmd := exec.Command("go", "build", "-o", bin, ".")
 	cmd.Dir = "."
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -49,8 +53,9 @@ func TestMainInvalidConfigFile(t *testing.T) {
 	}
 	cmd := exec.Command(bin, "--config", cfgPath, "--path", dir)
 	out, err := cmd.CombinedOutput()
-	if err == nil {
-		t.Errorf("expected non-zero exit for invalid config, got output: %s", out)
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 || !strings.Contains(string(out), "parsing config file") {
+		t.Errorf("expected exit code 1 and a config error, got %v: %s", err, out)
 	}
 }
 
@@ -59,7 +64,10 @@ func TestMainUsageDoesNotLeakTokens(t *testing.T) {
 	const secret = "ghp_supersecretvalue"
 	cmd := exec.Command(bin, "--help")
 	cmd.Env = append(os.Environ(), "GITHUB_TOKEN="+secret, "GITLAB_TOKEN="+secret, "FORGEJO_TOKEN="+secret)
-	out, _ := cmd.CombinedOutput()
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "Usage: shapin") {
+		t.Fatalf("expected the usage text, got %v: %s", err, out)
+	}
 	if strings.Contains(string(out), secret) {
 		t.Errorf("usage output leaks token:\n%s", out)
 	}

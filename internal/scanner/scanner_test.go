@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -213,7 +214,7 @@ func TestFindWorkflowFilesExclude(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("expected 1 file after exclude, got %d: %v", len(files), files)
 	}
-	if !strings.HasSuffix(files[0], ciYML) {
+	if filepath.Base(files[0]) != "ci.yml" {
 		t.Errorf("expected ci.yml to remain, got %s", files[0])
 	}
 }
