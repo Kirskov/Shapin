@@ -65,7 +65,7 @@ ok  github.com/Kirskov/Shapin/cmd/shapin          0.01s
 | Job | What it checks |
 |---|---|
 | Test | `go test -race` on Linux, with a coverage floor of 80% |
-| Test (windows-2025), Test (macos-15) | `go test` on the other platforms releases ship binaries for |
+| Test (windows-2025), Test (macos-26) | `go test` on the other platforms releases ship binaries for |
 | Lint | `gofmt -l`, `go vet`, and that `go mod tidy` changes nothing |
 | Build release targets | The five targets of a release still compile |
 | Docker image (build and run) | The `Dockerfile` builds, and the image passes the smoke test below |
