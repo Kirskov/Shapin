@@ -21,7 +21,7 @@ A warning fails the check on purpose: a ref that cannot be resolved (network err
     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   run: |
     docker run --rm -v "$PWD:/repo" -e GITHUB_TOKEN \
-      ghcr.io/kirskov/shapin@sha256:37a0c028107b0c795859f90afe91e1075814a8b03bb6a44dac6aac858b556ff0 \
+      ghcr.io/kirskov/shapin@sha256:00062a250244a658bab248443caf773f2cd37282ef6afb6e3f7f25e5cf8b8b75 \
       --path /repo --check
 ```
 
@@ -53,7 +53,7 @@ The suggested release is the `vX.Y.Z` tag on the pinned commit for Git refs, and
 `--fail-on-alias` requires `--check`. It can also be set in `.shapin.json` as `"fail-on-alias": true`, but then every run must use `--check`. With the GitHub Action, pass it through `args`:
 
 ```yaml
-- uses: Kirskov/Shapin@12866993d6b029f262c2761b0f7f42f18be9ef53 # v1.13.0
+- uses: Kirskov/Shapin@dac0f19cdaefeaf16e5765ee472a34ad62964d3f # v1.13.1
   with:
     args: --fail-on-alias
 ```
@@ -67,7 +67,7 @@ The repository is also a GitHub Action. It builds Shapin from the action's own s
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-- uses: Kirskov/Shapin@12866993d6b029f262c2761b0f7f42f18be9ef53 # v1.13.0
+- uses: Kirskov/Shapin@dac0f19cdaefeaf16e5765ee472a34ad62964d3f # v1.13.1
 ```
 
 | Input | Default | Description |
@@ -85,7 +85,7 @@ The repository is also a GitHub Action. It builds Shapin from the action's own s
 Annotations and a failing job in one run:
 
 ```yaml
-- uses: Kirskov/Shapin@12866993d6b029f262c2761b0f7f42f18be9ef53 # v1.13.0
+- uses: Kirskov/Shapin@dac0f19cdaefeaf16e5765ee472a34ad62964d3f # v1.13.1
   with:
     format: sarif
     output: shapin.sarif
@@ -103,7 +103,7 @@ Two [pre-commit](https://pre-commit.com) hooks are available. pre-commit builds 
 ```yaml
 repos:
   - repo: https://github.com/Kirskov/Shapin
-    rev: 12866993d6b029f262c2761b0f7f42f18be9ef53 # v1.13.0
+    rev: dac0f19cdaefeaf16e5765ee472a34ad62964d3f # v1.13.1
     hooks:
       - id: shapin        # fail the commit if a ref is not pinned (--check)
       # - id: shapin-pin  # or pin in place; review and stage the changes, then commit again
