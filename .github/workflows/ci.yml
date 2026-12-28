@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15]
+        os: [windows-2025, macos-26]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read

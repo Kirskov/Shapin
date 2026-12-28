@@ -97,10 +97,13 @@ jobs:
         include:
           - { os: ubuntu-24.04, target: linux-amd64 }
           - { os: ubuntu-24.04-arm, target: linux-arm64 }
-          - { os: macos-15-intel, target: darwin-amd64 }
-          - { os: macos-15, target: darwin-arm64 }
+          - { os: macos-26-intel, target: darwin-amd64 }
+          - { os: macos-26, target: darwin-arm64 }
           - { os: windows-2025, target: windows-amd64.exe }
     runs-on: ${{ matrix.os }}
+    # The smoke test takes under a minute: a run that hangs fails fast. Queue
+    # time waiting for a runner is not counted.
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
