@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,9 @@ const (
 
 // Run is the main entrypoint: scans the project at cfg.Path and pins all refs.
 func Run(cfg Config) error {
+	if err := checkRoot(cfg.Path); err != nil {
+		return err
+	}
 	out, closeOut, err := openOutput(cfg.Output)
 	if err != nil {
 		return err
@@ -533,4 +537,27 @@ func printDiff(out io.Writer, path, original, updated string) {
 			fmt.Fprintf(out, "%s+%s%s\n", providers.Ansi(providers.AnsiGreen), u, reset)
 		}
 	})
+}
+
+// checkRoot reports a --path that is not a readable directory. Without it,
+// a mistyped path finds no files, and --check passes on nothing.
+func checkRoot(root string) error {
+	info, err := os.Stat(root)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf(errPathMissingFmt, root)
+	case err != nil:
+		return fmt.Errorf(errPathFmt, root, err)
+	case !info.IsDir():
+		return fmt.Errorf(errPathNotDirFmt, root)
+	}
+	f, err := os.Open(root) // #nosec G304 -- the directory the user asked to scan
+	if err != nil {
+		return fmt.Errorf(errPathFmt, root, err)
+	}
+	defer f.Close()
+	if _, err := f.Readdirnames(1); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf(errPathFmt, root, err)
+	}
+	return nil
 }

@@ -3,10 +3,12 @@ package scanner
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -526,5 +528,50 @@ func TestNoChangeMessage(t *testing.T) {
 		if msg := noChangeMessage(true, true, c.fileErrors, c.warnings, fmt.Sprintf(msgAllPinnedFmt, 3, 2)); !strings.Contains(msg, c.want) {
 			t.Errorf("noChangeMessage(%d, %d) = %q, want substring %q", c.fileErrors, c.warnings, msg, c.want)
 		}
+	}
+}
+
+func TestCheckRoot(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.yml")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		path, want string
+	}{
+		{dir, ""},
+		{filepath.Join(dir, "missing"), "no such directory"},
+		{file, "not a directory"},
+	}
+	for _, c := range cases {
+		err := checkRoot(c.path)
+		if (c.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("checkRoot(%q) = %v, want %q", c.path, err, c.want)
+		}
+	}
+
+	// Run stops before writing anything, and the error is not a check failure.
+	out := filepath.Join(dir, "report.json")
+	err := Run(Config{Path: filepath.Join(dir, "missing"), Check: true, Output: out})
+	if err == nil || errors.Is(err, ErrCheckFailed) {
+		t.Errorf("Run on a missing path: %v", err)
+	}
+	if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+		t.Errorf("output file created before the path was checked: %v", statErr)
+	}
+}
+
+func TestCheckRootUnreadable(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("permissions are not enforced here")
+	}
+	dir := filepath.Join(t.TempDir(), "locked")
+	if err := os.Mkdir(dir, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if err := checkRoot(dir); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("unreadable directory: %v", err)
 	}
 }

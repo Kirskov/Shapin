@@ -74,7 +74,7 @@ Then rerun `shapin --path .` to resolve the new digest.
 
 | Flag | Default | Description |
 |---|---|---|
-| `--path` | `.` | Path to the project to scan |
+| `--path` | `.` | Path to the project to scan. A path that is not a directory is an error, so a mistyped path cannot pass `--check` |
 | `--dry-run` | `true` | Show diff without writing files |
 | `--check` | `false` | CI mode: never write files, exit `1` if any ref is unpinned, a release tag moved, or a ref cannot be verified (see [CI check mode](ci.md#ci-check-mode)) |
 | `--pin-refs` | `true` | Pin `uses:`, `component:` and Terraform module `?ref=` refs to SHAs |

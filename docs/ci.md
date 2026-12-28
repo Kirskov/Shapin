@@ -7,7 +7,7 @@
 | Exit code | Meaning |
 |---|---|
 | `0` | Every ref is pinned and no warning was reported |
-| `1` | At least one ref would be pinned, a warning was reported (Git release tag that moved, `latest` tag, ref that cannot be resolved, alias with `--fail-on-alias`), a file could not be processed, or Shapin itself failed |
+| `1` | At least one ref would be pinned, a warning was reported (Git release tag that moved, `latest` tag, ref that cannot be resolved, alias with `--fail-on-alias`), a file could not be processed, `--path` is not a directory, or Shapin itself failed |
 
 Notices are not warnings and do not fail the check: an image tag rebuilt on a new digest is reported on stderr as a notice, because the pinned digest still works.
 

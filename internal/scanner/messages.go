@@ -21,3 +21,11 @@ const (
 	hintApplyUpdates    = " — run with --update and --dry-run=false to apply them"
 	hintPin             = " — run with --dry-run=false to pin them"
 )
+
+// Errors on --path: a directory that cannot be scanned must not pass as a
+// project with nothing to pin.
+const (
+	errPathMissingFmt = "--path %s: no such directory"
+	errPathNotDirFmt  = "--path %s: not a directory"
+	errPathFmt        = "--path %s: %w"
+)

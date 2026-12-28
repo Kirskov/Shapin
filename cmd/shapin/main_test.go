@@ -94,3 +94,35 @@ func TestMainCheckExitCode(t *testing.T) {
 		t.Errorf("expected a check failure message, got:\n%s", out)
 	}
 }
+
+// A --path that is not a directory is an error in every mode: a mistyped
+// path must not pass --check as a project with nothing to pin.
+func TestMainRejectsBadPath(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.yml")
+	if err := os.WriteFile(file, []byte("x: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		path, want string
+	}{
+		{filepath.Join(dir, "missing"), "no such directory"},
+		{file, "not a directory"},
+	}
+	for _, c := range cases {
+		for _, mode := range [][]string{nil, {"--check"}, {"--dry-run=false"}} {
+			args := append([]string{"--path", c.path}, mode...)
+			out, err := exec.Command(bin, args...).CombinedOutput()
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 || !strings.Contains(string(out), "error: --path") ||
+				!strings.Contains(string(out), c.want) {
+				t.Errorf("%v: expected exit 1 and %q, got %v\n%s", args, c.want, err, out)
+			}
+		}
+	}
+	// An empty directory is a valid project with nothing to pin.
+	if out, err := exec.Command(bin, "--check", "--path", dir+string(filepath.Separator)+".").CombinedOutput(); err != nil {
+		t.Errorf("an existing directory must pass: %v\n%s", err, out)
+	}
+}
